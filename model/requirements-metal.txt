@@ -1,0 +1,14 @@
+# Apple Silicon GPU setup: use Python 3.12; tensorflow-metal 1.2.0 has no Python 3.13 wheel.
+# This plugin release is documented for TensorFlow through 2.18.
+tensorflow==2.18.0
+tensorflow-metal==1.2.0
+tqdm
+# Data loading, scoring and plots for model/evaluate.py and downscaling_lab/ (TensorFlow 2.18 needs numpy < 2.1)
+numpy<2.1
+h5py
+matplotlib
+scipy
+scikit-learn
+pandas
+xarray
+h5netcdf

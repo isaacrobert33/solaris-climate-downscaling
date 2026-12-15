@@ -1,0 +1,51 @@
+{
+  "arch": "unet3d_hr",
+  "description": "3D U-Net, sequence-to-sequence, learning at the target 96x132 grid: corner-aligned bilinear input, 3 encoder levels (96x132 -> 48x66 -> 24x33) and an 8x11 bottleneck",
+  "temporal": true,
+  "sequence_output": true,
+  "hparams": {
+    "time_window": 5,
+    "base_filters": 8,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "kt": 3,
+    "ks": 3,
+    "factorized": false,
+    "dropout": 0.0
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 353593,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "git_commit": "b6c21b2",
+  "created": "2026-12-02T12:50:51",
+  "command": "python downscaling_lab/train.py --arch unet3d_hr --epochs 20",
+  "epochs_completed": 20,
+  "best_val_loss": 0.08423929661512375,
+  "best_epoch": 17,
+  "train_minutes": 888.6
+}

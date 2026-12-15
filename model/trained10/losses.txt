@@ -1,0 +1,10 @@
+epoch 1: train_loss 0.15511; val_conv2d_10_loss 0.08683, val_loss 0.12294, val_softmax_loss 3.64194
+epoch 2: train_loss 0.12731; val_conv2d_10_loss 0.09031, val_loss 0.12531, val_softmax_loss 3.53956
+epoch 3: train_loss 0.12640; val_conv2d_10_loss 0.08376, val_loss 0.11813, val_softmax_loss 3.47000
+epoch 4: train_loss 0.12200; val_conv2d_10_loss 0.08574, val_loss 0.11993, val_softmax_loss 3.45638
+epoch 5: train_loss 0.12215; val_conv2d_10_loss 0.08255, val_loss 0.11644, val_softmax_loss 3.42053
+epoch 6: train_loss 0.11999; val_conv2d_10_loss 0.08539, val_loss 0.11996, val_softmax_loss 3.48761
+epoch 7: train_loss 0.12132; val_conv2d_10_loss 0.08245, val_loss 0.11619, val_softmax_loss 3.40490
+epoch 8: train_loss 0.11911; val_conv2d_10_loss 0.08634, val_loss 0.12066, val_softmax_loss 3.47161
+epoch 9: train_loss 0.12095; val_conv2d_10_loss 0.08131, val_loss 0.11467, val_softmax_loss 3.36662
+epoch 10: train_loss 0.11740; val_conv2d_10_loss 0.08104, val_loss 0.11439, val_softmax_loss 3.36321

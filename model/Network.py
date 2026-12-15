@@ -9,14 +9,14 @@
 # Modules
 from tensorflow import keras
 from keras.layers import Dense
-from keras.layers.core import Activation
+from keras.layers import Activation
 from keras.layers import BatchNormalization
-from keras.layers.convolutional import UpSampling2D
-from keras.layers.core import Flatten
+from keras.layers import UpSampling2D
+from keras.layers import Flatten
 from keras.layers import Input
-from keras.layers.convolutional import Conv2D
+from keras.layers import Conv2D
 from keras.models import Model
-from keras.layers.advanced_activations import LeakyReLU, PReLU
+from keras.layers import LeakyReLU, PReLU
 from keras.layers import add
 from keras.initializers import RandomNormal
 from tensorflow.keras.optimizers import Adam
@@ -58,8 +58,8 @@ class Generator(object):
         gen_model = model
         
         # Using 16 Residual Blocks
-        for index in range(1):
-	        model = res_block_gen(model, 3, 64, 1, init)
+        for _ in range(1):
+            model = res_block_gen(model, 3, 64, 1, init)
             
 	    
         model = Conv2D(filters = 64, kernel_size = 3, strides = 1, padding = "same", kernel_initializer=init)(model)

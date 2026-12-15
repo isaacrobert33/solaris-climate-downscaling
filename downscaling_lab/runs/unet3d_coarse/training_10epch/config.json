@@ -1,0 +1,44 @@
+{
+  "arch": "unet3d_coarse",
+  "description": "3D U-Net, sequence-to-one (centre step), trunk on 32x44, then bilinear + 2D-conv to 96x132",
+  "temporal": true,
+  "sequence_output": false,
+  "hparams": {
+    "time_window": 5,
+    "base_filters": 16,
+    "depth": 2,
+    "dropout": 0.0,
+    "work_factor": 4,
+    "refine_filters": 16
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 341089,
+  "training": {
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 5,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "git_commit": "b6c21b2",
+  "created": "2026-11-27T10:20:08",
+  "command": "python3 downscaling_lab/train.py --arch unet3d_coarse --epochs 10 --patience 5 --name training_10epch",
+  "epochs_completed": 10,
+  "best_val_loss": 0.07512512058019638,
+  "best_epoch": 5,
+  "train_minutes": 86.9
+}

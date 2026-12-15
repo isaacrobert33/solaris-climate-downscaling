@@ -1,0 +1,3 @@
+# trained weights and NetCDF outputs are large; configs, histories, metrics and plots are kept
+*.keras
+*.nc

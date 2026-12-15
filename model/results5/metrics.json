@@ -1,0 +1,74 @@
+{
+  "model_file": "/Users/macbook/code-intensive/srganMedium/model/checkpoints/gen_best.keras",
+  "target_passes": 1,
+  "n_test_steps": 4381,
+  "classification": {
+    "model": {
+      "accuracy": 0.6323405822663983,
+      "balanced_accuracy": 0.6028252902761113,
+      "macro_f1": 0.5498305125918717,
+      "heavy_POD": 0.691968954698079,
+      "heavy_FAR": 0.6620971427035454,
+      "heavy_CSI": 0.29372181593027874
+    },
+    "baseline_always_class0": {
+      "accuracy": 0.547036791102073,
+      "balanced_accuracy": 0.25,
+      "macro_f1": 0.17680148082075564,
+      "heavy_POD": 0.0,
+      "heavy_FAR": 0.0,
+      "heavy_CSI": 0.0
+    },
+    "baseline_ensemble_mean_binned": {
+      "accuracy": 0.5427102571019485,
+      "balanced_accuracy": 0.5154691208003397,
+      "macro_f1": 0.49920318176348577,
+      "heavy_POD": 0.31749876149061484,
+      "heavy_FAR": 0.47520698753525614,
+      "heavy_CSI": 0.24660111158614792
+    }
+  },
+  "downscaling": {
+    "model": {
+      "RMSE_mm": 2.8102625967722497,
+      "MAE_mm": 1.264737296380715,
+      "bias_mm": -0.2639729920033874,
+      "pearson_r": 0.7270361395983459,
+      "FSS_1mm_1px": 0.7468589246273041,
+      "FSS_1mm_3px": 0.7616425603628159,
+      "FSS_1mm_9px": 0.7856811583042145,
+      "FSS_1mm_25px": 0.8280222713947296,
+      "FSS_5mm_1px": 0.6154177784919739,
+      "FSS_5mm_3px": 0.6391305923461914,
+      "FSS_5mm_9px": 0.6734104454517365,
+      "FSS_5mm_25px": 0.7342420816421509,
+      "FSS_10mm_1px": 0.4931619167327881,
+      "FSS_10mm_3px": 0.5227412581443787,
+      "FSS_10mm_9px": 0.563300222158432,
+      "FSS_10mm_25px": 0.6372010707855225
+    },
+    "baseline_bilinear_ensemble_mean": {
+      "RMSE_mm": 2.9947887232485493,
+      "MAE_mm": 1.5308821990758887,
+      "bias_mm": 0.12973706647414635,
+      "pearson_r": 0.6981253480911264,
+      "FSS_1mm_1px": 0.7203508019447327,
+      "FSS_1mm_3px": 0.7316366136074066,
+      "FSS_1mm_9px": 0.7532936334609985,
+      "FSS_1mm_25px": 0.7940675616264343,
+      "FSS_5mm_1px": 0.5593162477016449,
+      "FSS_5mm_3px": 0.5751259624958038,
+      "FSS_5mm_9px": 0.6067367792129517,
+      "FSS_5mm_25px": 0.6701369285583496,
+      "FSS_10mm_1px": 0.41941922903060913,
+      "FSS_10mm_3px": 0.4360507130622864,
+      "FSS_10mm_9px": 0.4701530337333679,
+      "FSS_10mm_25px": 0.5431018769741058
+    }
+  },
+  "rain_mm_mean": {
+    "truth": 1.959069848060608,
+    "model": 1.6950970888137817,
+    "baseline": 2.088806390762329
+  }
+}

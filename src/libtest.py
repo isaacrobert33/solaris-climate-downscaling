@@ -1,14 +1,13 @@
 # Modules
 from tensorflow import keras
 from keras.layers import Dense
-from keras.layers.core import Activation
+from keras.layers import Activation, Flatten
 from keras.layers import BatchNormalization
-from keras.layers.convolutional import UpSampling2D
-from keras.layers.core import Flatten
+from keras.layers import UpSampling2D
 from keras.layers import Input
-from keras.layers.convolutional import Conv2D
+from keras.layers import Conv2D
 from keras.models import Model
-from keras.layers.advanced_activations import LeakyReLU, PReLU
+from keras.layers import LeakyReLU, PReLU
 from keras.layers import add
 from keras.initializers import RandomNormal
 from tensorflow.keras.optimizers import Adam

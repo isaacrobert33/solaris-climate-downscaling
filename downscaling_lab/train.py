@@ -1,0 +1,220 @@
+"""
+Train any registered architecture on the shared GEFS -> 96x132 downscaling data.
+
+Every run gets its own folder, so outputs of different architectures (and of different settings of
+the same architecture) never mix:
+
+    downscaling_lab/runs/<arch>/<run-name>/
+        config.json         architecture, hyper-parameters, training settings, git commit, timings
+        model_summary.txt   layer-by-layer summary
+        history.csv         per-epoch train/val losses and epoch duration; train_eval_* columns hold the
+                            training loss re-scored with the epoch-end weights (see --train-eval)
+        best.keras          weights with the lowest validation loss   <- evaluate.py uses this
+        last.keras          weights after the final epoch
+
+Usage (from the repo root):
+    python downscaling_lab/train.py --list
+    python downscaling_lab/train.py --arch unet3d --epochs 20
+    python downscaling_lab/train.py --arch unet3d --hp time_window=3 base_filters=32 --name tw3_f32
+    python downscaling_lab/train.py --arch srresnet_multitask --epochs 20
+    python downscaling_lab/train.py --arch unet3d --epochs 1 --limit-train 512 --limit-val 256 --name smoke
+    python downscaling_lab/train.py --arch unet3d --epochs 20 --device gpu    # fail if no GPU is visible
+
+--device auto (default) trains on the GPU when TensorFlow sees one (Apple silicon: tensorflow-metal,
+see model/requirements-metal.txt) and on the CPU otherwise. The device used is saved in config.json.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+import numpy as np
+
+import architectures
+from architectures import ArchSpec
+import dataio
+from device import CHOICES as DEVICE_CHOICES, HELP as DEVICE_HELP, select_device
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RUNS = os.path.join(HERE, "runs")
+
+
+def parse_hp(pairs):
+    """['time_window=3', 'dropout=0.1', 'act=relu'] -> {'time_window': 3, 'dropout': 0.1, 'act': 'relu'}"""
+    out = {}
+    for p in pairs or []:
+        key, _, val = p.partition("=")
+        if not _:
+            raise ValueError(f"--hp expects key=value, got '{p}'")
+        try:
+            out[key] = json.loads(val)
+        except json.JSONDecodeError:
+            out[key] = val
+    return out
+
+
+def git_commit():
+    try:
+        return subprocess.check_output(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], text=True).strip()
+    except Exception:
+        return None
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--list", action="store_true", help="list registered architectures and exit")
+    ap.add_argument("--arch", help="architecture name (see --list)")
+    ap.add_argument("--hp", nargs="*", metavar="KEY=VALUE", help="override architecture hyper-parameters")
+    ap.add_argument("--name", help="run folder name (default: timestamp)")
+    ap.add_argument("--epochs", type=int, default=20)
+    ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--fss-weight", type=float, default=0.1, help="weight of FSS relative to MAE in the rain loss")
+    ap.add_argument("--class-loss-weight", type=float, default=0.01, help="only used by models with a 'class' output")
+    ap.add_argument("--patience", type=int, default=0, help="early-stopping patience in epochs (0 = off)")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--limit-train", type=int, help="use only the first N training steps (quick tests)")
+    ap.add_argument("--limit-val", type=int, help="use only the first N validation steps (quick tests)")
+    ap.add_argument("--train-eval", type=int, default=-1, metavar="N",
+                    help="after each epoch, re-score N training steps with the epoch-end weights in inference "
+                         "mode, exactly like validation (logged as train_eval_* in history.csv). "
+                         "-1 (default) = as many steps as the validation set, 0 = off")
+    ap.add_argument("--verbose", type=int, default=1, choices=[0, 1, 2], help="1 = live progress bar, 2 = one line per epoch")
+    ap.add_argument("--overwrite", action="store_true", help="allow reusing an existing run folder")
+    ap.add_argument("--device", choices=DEVICE_CHOICES, default="auto", help=DEVICE_HELP)
+    args = ap.parse_args()
+
+    if args.list or not args.arch:
+        print("Registered architectures:")
+        for name, spec in sorted(architectures.REGISTRY.items()):
+            kind = "3D/temporal" if spec.temporal else "2D/single step"
+            print(f"  {name:22s} [{kind}] {spec.description}\n  {'':22s} defaults: {spec.defaults}")
+        return
+
+    spec: ArchSpec = architectures.get(args.arch)
+    unknown = set(parse_hp(args.hp)) - set(spec.defaults)
+    if unknown:
+        raise ValueError(f"{args.arch} has no hyper-parameter(s) {sorted(unknown)}; it accepts {sorted(spec.defaults)}")
+    hp = {**spec.defaults, **parse_hp(args.hp)}
+    time_window = int(hp.get("time_window", 1))
+
+    run_dir = os.path.join(RUNS, args.arch, args.name or datetime.now().strftime("%Y%m%d-%H%M%S"))
+    if os.path.exists(os.path.join(run_dir, "config.json")) and not args.overwrite:
+        raise FileExistsError(f"{run_dir} already holds a run; pick another --name or pass --overwrite")
+    os.makedirs(run_dir, exist_ok=True)
+
+    import keras                                   # late import: TF start-up is slow
+    import tensorflow as tf
+    from losses import rain_loss, weighted_categorical_crossentropy
+    device = select_device(args.device)            # before any model is built
+    keras.utils.set_random_seed(args.seed)
+
+    train, val = dataio.load_split("train", args.limit_train), dataio.load_split("val", args.limit_val)
+    lr_shape = train["X"].shape[1:]
+    input_shape = architectures.input_shape_for(spec, hp, lr_shape)
+
+    with tf.device(device):
+        model = spec.build(input_shape, dataio.HR_HW, dataio.N_CLASSES, **hp)
+    calendar = dataio.uses_calendar(model)          # model takes {"x", "calendar"}: feed time of day / of year
+    dummy = np.zeros((1, *input_shape), np.float32)
+    if calendar:
+        train, val = dataio.add_calendar(train, "train"), dataio.add_calendar(val, "val")
+        dummy = {"x": dummy, "calendar": np.zeros((1, *input_shape[:-3], 4), np.float32)}
+    with tf.device(device):
+        outputs = sorted(model(dummy, training=False).keys())
+    if "rain" not in outputs or not set(outputs) <= {"rain", "class"}:
+        raise ValueError(f"{args.arch} must output a dict with 'rain' (and optionally 'class'), got {outputs}")
+
+    loss, loss_weights = {"rain": rain_loss(args.fss_weight)}, {"rain": 1.0}
+    if "class" in outputs:
+        freq = np.bincount(train["cls"].ravel(), minlength=dataio.N_CLASSES) / train["cls"].size
+        loss["class"] = weighted_categorical_crossentropy(1.0 / np.maximum(freq, 1e-6))
+        loss_weights["class"] = args.class_loss_weight
+    with tf.device(device):
+        model.compile(optimizer=keras.optimizers.Adam(args.lr), loss=loss, loss_weights=loss_weights)
+
+    with open(os.path.join(run_dir, "model_summary.txt"), "w") as f:
+        model.summary(print_fn=lambda line, **kw: f.write(line + "\n"))
+    config = {
+        "arch": args.arch, "description": spec.description, "temporal": spec.temporal,
+        "sequence_output": spec.sequence_output, "calendar_inputs": calendar,
+        "hparams": hp, "input_shape": list(input_shape), "outputs": outputs,
+        "n_params": int(model.count_params()),
+        "training": {k: getattr(args, k) for k in
+                     ["epochs", "batch_size", "lr", "fss_weight", "class_loss_weight", "patience", "seed",
+                      "limit_train", "limit_val", "train_eval"]},
+        "n_train": len(train["X"]), "n_val": len(val["X"]),
+        "device": device, "tensorflow": tf.__version__,
+        "git_commit": git_commit(), "created": datetime.now().isoformat(timespec="seconds"),
+        "command": " ".join([os.path.basename(sys.executable)] + sys.argv),
+    }
+    save_config = lambda: json.dump(config, open(os.path.join(run_dir, "config.json"), "w"), indent=2)  # noqa: E731
+    save_config()
+    print(f"run folder: {run_dir}\n{args.arch}: {config['n_params']:,} parameters, input {input_shape}, outputs {outputs}")
+
+    class EpochTimer(keras.callbacks.Callback):     # listed before CSVLogger so the column is logged
+        def on_epoch_begin(self, epoch, logs=None):
+            self.t0 = time.time()
+
+        def on_epoch_end(self, epoch, logs=None):
+            logs["epoch_seconds"] = round(time.time() - self.t0, 1)
+
+    class TrainEval(keras.callbacks.Callback):
+        """Re-score a fixed training subset at the end of each epoch, the same way Keras scores validation:
+        end-of-epoch weights, inference mode (BatchNorm running statistics, no dropout), unshuffled batches
+        of consecutive steps. The usual training loss is instead a running average over the epoch while
+        the weights change, with BatchNorm in training mode, so it is not directly comparable to val_loss."""
+        def __init__(self, data):
+            super().__init__()
+            self.data = data
+
+        def on_epoch_end(self, epoch, logs=None):
+            t0 = time.time()
+            res = self.model.evaluate(self.data, verbose=0, return_dict=True)
+            for k, v in res.items():
+                logs[f"train_eval_{k}"] = float(v)
+            logs["train_eval_seconds"] = round(time.time() - t0, 1)
+            print(f" - train_eval_loss: {logs['train_eval_loss']:.4f} (epoch-end weights, {len(self.data)} batches)")
+
+    callbacks = [EpochTimer(),
+                 keras.callbacks.ModelCheckpoint(os.path.join(run_dir, "best.keras"), monitor="val_loss",
+                                                 save_best_only=True, verbose=1),
+                 keras.callbacks.CSVLogger(os.path.join(run_dir, "history.csv"))]
+    if args.patience:
+        callbacks.append(keras.callbacks.EarlyStopping(monitor="val_loss", patience=args.patience))
+
+    make = lambda d, shuffle, indices=None: dataio.Batches(  # noqa: E731
+        d, args.batch_size, spec.temporal, time_window, outputs, shuffle, args.seed,
+        sequence_output=spec.sequence_output, indices=indices)
+
+    n_eval = len(val["X"]) if args.train_eval < 0 else min(args.train_eval, len(train["X"]))
+    if n_eval:
+        # Validation batches are runs of batch_size consecutive steps, and the FSS part of the loss is pooled
+        # over a batch, so batch make-up matters. Mirror it: pick random batch-aligned blocks of consecutive
+        # steps spread over all training years (fixed for the whole run, so epochs are comparable).
+        bs = args.batch_size
+        n_blocks = len(train["X"]) // bs
+        k = min(n_blocks, int(np.ceil(n_eval / bs)))
+        blocks = np.sort(np.random.default_rng(args.seed + 1).choice(n_blocks, k, replace=False))
+        idx = (blocks[:, None] * bs + np.arange(bs)).ravel()
+        config["train_eval_steps"] = int(len(idx))
+        callbacks.insert(1, TrainEval(make(train, False, idx)))   # before CSVLogger, so its columns are logged
+    t0 = time.time()
+    with tf.device(device):                        # TrainEval's evaluate runs inside fit, so it uses it too
+        hist = model.fit(make(train, True), validation_data=make(val, False), epochs=args.epochs,
+                         callbacks=callbacks, verbose=args.verbose)
+    model.save(os.path.join(run_dir, "last.keras"))
+
+    val_losses = hist.history["val_loss"]
+    config.update(epochs_completed=len(val_losses), best_val_loss=float(np.min(val_losses)),
+                  best_epoch=int(np.argmin(val_losses)) + 1, train_minutes=round((time.time() - t0) / 60, 1))
+    save_config()
+    print(f"\ndone. best val_loss {config['best_val_loss']:.5f} at epoch {config['best_epoch']}."
+          f"\nnext: python downscaling_lab/evaluate.py --run {os.path.relpath(run_dir)}")
+
+
+if __name__ == "__main__":
+    main()

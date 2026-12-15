@@ -1,0 +1,5 @@
+epoch 1: train_loss 0.15338; val_conv2d_10_loss 0.08690, val_loss 0.12271, val_softmax_loss 3.61101
+epoch 2: train_loss 0.12711; val_conv2d_10_loss 0.08949, val_loss 0.12447, val_softmax_loss 3.53612
+epoch 3: train_loss 0.12612; val_conv2d_10_loss 0.08433, val_loss 0.11859, val_softmax_loss 3.45875
+epoch 4: train_loss 0.12221; val_conv2d_10_loss 0.08694, val_loss 0.12129, val_softmax_loss 3.47288
+epoch 5: train_loss 0.12268; val_conv2d_10_loss 0.08289, val_loss 0.11683, val_softmax_loss 3.42646

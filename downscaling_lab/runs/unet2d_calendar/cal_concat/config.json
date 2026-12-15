@@ -1,0 +1,53 @@
+{
+  "arch": "unet2d_calendar",
+  "description": "2D U-Net on one step at the 96x132 grid, conditioned on time of day + day of year (sin/cos channels); calendar=false is the control",
+  "temporal": false,
+  "sequence_output": false,
+  "calendar_inputs": true,
+  "hparams": {
+    "base_filters": 16,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "ks": 3,
+    "dropout": 0.0,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": true,
+    "time_mode": "concat"
+  },
+  "input_shape": [
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 544879,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "git_commit": "b6c21b2",
+  "created": "2026-12-11T08:21:59",
+  "command": "python downscaling_lab/train.py --arch unet2d_calendar --epochs 20 --name cal_concat",
+  "epochs_completed": 20,
+  "best_val_loss": 0.08183984458446503,
+  "best_epoch": 16,
+  "train_minutes": 149.9
+}

@@ -1,0 +1,35 @@
+{
+  "arch": "srresnet_multitask",
+  "description": "Original Network.py generator: 2D SRResNet trunk + class head + x12 upsampling head",
+  "temporal": false,
+  "sequence_output": false,
+  "calendar_inputs": false,
+  "hparams": {},
+  "input_shape": [
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "class",
+    "rain"
+  ],
+  "n_params": 1017733,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": -1
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "git_commit": "b6c21b2",
+  "created": "2026-12-15T13:45:42",
+  "command": "python downscaling_lab/train.py --arch srresnet_multitask --epochs 20 --name training_20ep"
+}
