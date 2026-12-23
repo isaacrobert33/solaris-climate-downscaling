@@ -20,6 +20,7 @@ Usage (from the repo root):
     python downscaling_lab/train.py --arch unet3d --epochs 1 --limit-train 512 --limit-val 256 --name smoke
     python downscaling_lab/train.py --arch unet3d_hr --epochs 30 --lr-patience 2 --patience 5   # halve lr on plateau
     python downscaling_lab/train.py --arch srresnet_multitask --device gpu    # fail if no GPU is visible
+    python downscaling_lab/train.py --resume downscaling_lab/runs/unet3d/tw3_f32 --epochs 30   # continue to 30
 
 --device auto (default) trains 2D architectures on the GPU when TensorFlow sees one (Apple silicon:
 tensorflow-metal, see model/requirements-metal.txt) and temporal/3D ones on the CPU, where Conv3D is faster
@@ -65,6 +66,55 @@ def git_commit():
         return None
 
 
+RESUMABLE = ["batch_size", "lr", "lr_patience", "lr_factor", "min_lr", "fss_weight", "class_loss_weight",
+             "patience", "seed", "limit_train", "limit_val", "train_eval"]
+
+
+def read_history(path):
+    import csv
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write_history(path, rows):
+    """Write rows that may have different columns (older runs logged fewer); missing cells stay empty."""
+    import csv
+    cols = []
+    for r in rows:
+        cols += [k for k in r if k not in cols]
+    cols = ["epoch"] + [c for c in cols if c != "epoch"]
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def load_resume(args, given):
+    """Fill args from the run being resumed; flags given on the command line win."""
+    run_dir = os.path.abspath(args.resume)
+    for f in ("config.json", "last.keras", "history.csv"):
+        if not os.path.exists(os.path.join(run_dir, f)):
+            raise FileNotFoundError(f"cannot resume {run_dir}: no {f}")
+    config = json.load(open(os.path.join(run_dir, "config.json")))
+    history = read_history(os.path.join(run_dir, "history.csv"))
+    if args.arch and args.arch != config["arch"]:
+        raise ValueError(f"--arch {args.arch} does not match the resumed run's {config['arch']}")
+    if args.hp or args.name:
+        raise ValueError("--hp and --name cannot be combined with --resume (the run's own are used)")
+    args.arch = config["arch"]
+    old = config.get("training", {})
+    for k in RESUMABLE:
+        if f"--{k.replace('_', '-')}" not in given and k in old:
+            setattr(args, k, old[k])
+    if "--epochs" not in given:
+        raise ValueError("--resume needs --epochs: the total number of epochs to reach")
+    done = len(history)
+    if args.epochs <= done:
+        raise ValueError(f"{run_dir} already has {done} epochs; --epochs must be larger")
+    return {"run_dir": run_dir, "config": config, "history": history, "done": done,
+            "lr_given": "--lr" in given}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="list registered architectures and exit")
@@ -92,7 +142,15 @@ def main() -> None:
     ap.add_argument("--verbose", type=int, default=1, choices=[0, 1, 2], help="1 = live progress bar, 2 = one line per epoch")
     ap.add_argument("--overwrite", action="store_true", help="allow reusing an existing run folder")
     ap.add_argument("--device", choices=DEVICE_CHOICES, default="auto", help=DEVICE_HELP)
+    ap.add_argument("--resume", metavar="RUN_DIR",
+                    help="continue a finished or interrupted run from its last.keras (weights and Adam state) up "
+                         "to --epochs in total; architecture, hyper-parameters and training settings come from "
+                         "its config.json unless given again on the command line")
     args = ap.parse_args()
+    resume = None
+    if args.resume:
+        given = {a.split("=")[0] for a in sys.argv[1:] if a.startswith("--")}
+        resume = load_resume(args, given)
     if args.lr_patience and not 0 < args.lr_factor < 1:
         raise ValueError("--lr-factor must be between 0 and 1")
     if args.lr_patience and args.patience and args.patience <= args.lr_patience:
@@ -107,15 +165,21 @@ def main() -> None:
         return
 
     spec: ArchSpec = architectures.get(args.arch)
-    unknown = set(parse_hp(args.hp)) - set(spec.defaults)
-    if unknown:
-        raise ValueError(f"{args.arch} has no hyper-parameter(s) {sorted(unknown)}; it accepts {sorted(spec.defaults)}")
-    hp = {**spec.defaults, **parse_hp(args.hp)}
+    if resume:
+        hp = resume["config"]["hparams"]
+    else:
+        unknown = set(parse_hp(args.hp)) - set(spec.defaults)
+        if unknown:
+            raise ValueError(f"{args.arch} has no hyper-parameter(s) {sorted(unknown)}; it accepts {sorted(spec.defaults)}")
+        hp = {**spec.defaults, **parse_hp(args.hp)}
     time_window = int(hp.get("time_window", 1))
 
-    run_dir = os.path.join(RUNS, args.arch, args.name or datetime.now().strftime("%Y%m%d-%H%M%S"))
-    if os.path.exists(os.path.join(run_dir, "config.json")) and not args.overwrite:
-        raise FileExistsError(f"{run_dir} already holds a run; pick another --name or pass --overwrite")
+    if resume:
+        run_dir = resume["run_dir"]
+    else:
+        run_dir = os.path.join(RUNS, args.arch, args.name or datetime.now().strftime("%Y%m%d-%H%M%S"))
+        if os.path.exists(os.path.join(run_dir, "config.json")) and not args.overwrite:
+            raise FileExistsError(f"{run_dir} already holds a run; pick another --name or pass --overwrite")
     os.makedirs(run_dir, exist_ok=True)
 
     import keras                                   # late import: TF start-up is slow
@@ -129,7 +193,16 @@ def main() -> None:
     input_shape = architectures.input_shape_for(spec, hp, lr_shape)
 
     with tf.device(device):
-        model = spec.build(input_shape, dataio.HR_HW, dataio.N_CLASSES, **hp)
+        if resume:   # weights + optimizer state; the losses are rebuilt and re-attached below
+            model = keras.models.load_model(os.path.join(run_dir, "last.keras"),
+                                            custom_objects={"loss": rain_loss(args.fss_weight),
+                                                            "wcce": weighted_categorical_crossentropy([1.0])})
+            optimizer = model.optimizer
+            if resume["lr_given"]:
+                optimizer.learning_rate.assign(args.lr)
+        else:
+            model = spec.build(input_shape, dataio.HR_HW, dataio.N_CLASSES, **hp)
+            optimizer = keras.optimizers.Adam(args.lr)
     calendar = dataio.uses_calendar(model)          # model takes {"x", "calendar"}: feed time of day / of year
     dummy = np.zeros((1, *input_shape), np.float32)
     if calendar:
@@ -146,10 +219,11 @@ def main() -> None:
         loss["class"] = weighted_categorical_crossentropy(1.0 / np.maximum(freq, 1e-6))
         loss_weights["class"] = args.class_loss_weight
     with tf.device(device):
-        model.compile(optimizer=keras.optimizers.Adam(args.lr), loss=loss, loss_weights=loss_weights)
+        model.compile(optimizer=optimizer, loss=loss, loss_weights=loss_weights)
 
-    with open(os.path.join(run_dir, "model_summary.txt"), "w") as f:
-        model.summary(print_fn=lambda line, **kw: f.write(line + "\n"))
+    if not resume:
+        with open(os.path.join(run_dir, "model_summary.txt"), "w") as f:
+            model.summary(print_fn=lambda line, **kw: f.write(line + "\n"))
     config = {
         "arch": args.arch, "description": spec.description, "temporal": spec.temporal,
         "sequence_output": spec.sequence_output, "calendar_inputs": calendar,
@@ -164,9 +238,24 @@ def main() -> None:
         "git_commit": git_commit(), "created": datetime.now().isoformat(timespec="seconds"),
         "command": " ".join([os.path.basename(sys.executable)] + sys.argv),
     }
+    initial_epoch = 0
+    if resume:
+        # keep the original record (created, command, git commit, ...) and log each continuation
+        new = config
+        config = dict(resume["config"])
+        initial_epoch = resume["done"]
+        config["training"] = {**config.get("training", {}), **new["training"]}
+        config.setdefault("resumes", []).append({
+            "from_epoch": initial_epoch, "to_epoch": args.epochs, "command": new["command"],
+            "created": new["created"], "git_commit": new["git_commit"], "device": device,
+            "tensorflow": new["tensorflow"], "learning_rate": float(keras.ops.convert_to_numpy(optimizer.learning_rate)),
+            "optimizer_iterations": int(keras.ops.convert_to_numpy(optimizer.iterations))})
     save_config = lambda: json.dump(config, open(os.path.join(run_dir, "config.json"), "w"), indent=2)  # noqa: E731
     save_config()
     print(f"run folder: {run_dir}\n{args.arch}: {config['n_params']:,} parameters, input {input_shape}, outputs {outputs}")
+    if resume:
+        print(f"resuming after epoch {initial_epoch} (optimizer step {config['resumes'][-1]['optimizer_iterations']}, "
+              f"learning rate {config['resumes'][-1]['learning_rate']:.3g}) up to epoch {args.epochs}")
 
     class EpochTimer(keras.callbacks.Callback):     # listed before CSVLogger so the column is logged
         def on_epoch_begin(self, epoch, logs=None):
@@ -194,10 +283,16 @@ def main() -> None:
             logs["train_eval_seconds"] = round(time.time() - t0, 1)
             print(f" - train_eval_loss: {logs['train_eval_loss']:.4f} (epoch-end weights, {len(self.data)} batches)")
 
+    history_path = os.path.join(run_dir, "history.csv")
+    # a resumed run logs its new epochs to a side file, merged into history.csv afterwards, because older
+    # runs may have logged fewer columns and CSVLogger cannot append rows with a different header
+    log_path = os.path.join(run_dir, "history_resume.csv") if resume else history_path
+    best_so_far = min((float(r["val_loss"]) for r in resume["history"]), default=None) if resume else None
     callbacks = [EpochTimer(),
                  keras.callbacks.ModelCheckpoint(os.path.join(run_dir, "best.keras"), monitor="val_loss",
-                                                 save_best_only=True, verbose=1),
-                 keras.callbacks.CSVLogger(os.path.join(run_dir, "history.csv"))]
+                                                 save_best_only=True, verbose=1,
+                                                 initial_value_threshold=best_so_far),  # don't replace a better best
+                 keras.callbacks.CSVLogger(log_path)]
     if args.lr_patience:                            # before CSVLogger, like the others that add columns
         callbacks.insert(-1, keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=args.lr_factor,
                                                                patience=args.lr_patience, min_lr=args.min_lr,
@@ -221,16 +316,30 @@ def main() -> None:
         idx = (blocks[:, None] * bs + np.arange(bs)).ravel()
         config["train_eval_steps"] = int(len(idx))
         callbacks.insert(1, TrainEval(make(train, False, idx)))   # before CSVLogger, so its columns are logged
+    train_batches = make(train, True)
+    for _ in range(initial_epoch):                 # same shuffle order as an uninterrupted run would use
+        train_batches.on_epoch_end()
+
+    def merge_history():
+        if resume and os.path.exists(log_path):
+            write_history(history_path, resume["history"] + read_history(log_path))
+            os.remove(log_path)
+
     t0 = time.time()
-    with tf.device(device):                        # TrainEval's evaluate runs inside fit, so it uses it too
-        hist = model.fit(make(train, True), validation_data=make(val, False), epochs=args.epochs,
-                         callbacks=callbacks, verbose=args.verbose)
+    try:
+        with tf.device(device):                    # TrainEval's evaluate runs inside fit, so it uses it too
+            model.fit(train_batches, validation_data=make(val, False), epochs=args.epochs,
+                      initial_epoch=initial_epoch, callbacks=callbacks, verbose=args.verbose)
+    finally:                                       # keep finished epochs in history.csv even if interrupted
+        merge_history()
     model.save(os.path.join(run_dir, "last.keras"))
 
-    val_losses = hist.history["val_loss"]
+    val_losses = [float(r["val_loss"]) for r in read_history(history_path)]
     config.update(epochs_completed=len(val_losses), best_val_loss=float(np.min(val_losses)),
                   best_epoch=int(np.argmin(val_losses)) + 1,
-                  final_learning_rate=float(keras.ops.convert_to_numpy(model.optimizer.learning_rate)), train_minutes=round((time.time() - t0) / 60, 1))
+                  final_learning_rate=float(keras.ops.convert_to_numpy(model.optimizer.learning_rate)),
+                  train_minutes=round((resume["config"].get("train_minutes") or 0 if resume else 0)
+                                      + (time.time() - t0) / 60, 1))
     save_config()
     print(f"\ndone. best val_loss {config['best_val_loss']:.5f} at epoch {config['best_epoch']}."
           f"\nnext: python downscaling_lab/evaluate.py --run {os.path.relpath(run_dir)}")

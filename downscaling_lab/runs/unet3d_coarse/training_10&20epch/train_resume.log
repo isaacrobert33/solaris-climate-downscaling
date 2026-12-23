@@ -1,0 +1,123 @@
+TensorFlow GPU(s): /physical_device:GPU:0
+Temporal (3D) architecture: running on the CPU, which is faster than Metal's Conv3D. Pass --device gpu to override.
+TensorFlow 2.18.0; selected device: /CPU:0
+run folder: /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet3d_coarse/training_10&20epch
+unet3d_coarse: 341,089 parameters, input (5, 8, 11, 13), outputs ['rain']
+resuming after epoch 20 (optimizer step 12800, learning rate 0.0001) up to epoch 30
+Epoch 21/30
+ - train_eval_loss: 0.0715 (epoch-end weights, 137 batches)
+
+Epoch 21: val_loss did not improve from 0.07195
+640/640 - 588s - 919ms/step - loss: 0.0676 - val_loss: 0.0764 - epoch_seconds: 569.3000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0715 - train_eval_seconds: 18.9000
+Epoch 22/30
+ - train_eval_loss: 0.0696 (epoch-end weights, 137 batches)
+
+Epoch 22: val_loss did not improve from 0.07195
+640/640 - 537s - 840ms/step - loss: 0.0669 - val_loss: 0.0727 - epoch_seconds: 518.6000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0696 - train_eval_seconds: 18.9000
+Epoch 23/30
+ - train_eval_loss: 0.0699 (epoch-end weights, 137 batches)
+
+Epoch 23: val_loss did not improve from 0.07195
+640/640 - 538s - 841ms/step - loss: 0.0662 - val_loss: 0.0757 - epoch_seconds: 519.2000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0699 - train_eval_seconds: 19.0000
+Epoch 24/30
+ - train_eval_loss: 0.0698 (epoch-end weights, 137 batches)
+
+Epoch 24: val_loss did not improve from 0.07195
+
+Epoch 24: ReduceLROnPlateau reducing learning rate to 4.999999873689376e-05.
+640/640 - 538s - 841ms/step - loss: 0.0657 - val_loss: 0.0760 - epoch_seconds: 519.2000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0698 - train_eval_seconds: 19.1000
+Epoch 25/30
+ - train_eval_loss: 0.0645 (epoch-end weights, 137 batches)
+
+Epoch 25: val_loss did not improve from 0.07195
+640/640 - 538s - 840ms/step - loss: 0.0629 - val_loss: 0.0743 - epoch_seconds: 518.9000 - learning_rate: 5.0000e-05 - train_eval_loss: 0.0645 - train_eval_seconds: 18.9000
+Epoch 26/30
+ - train_eval_loss: 0.0645 (epoch-end weights, 137 batches)
+
+Epoch 26: val_loss did not improve from 0.07195
+
+Epoch 26: ReduceLROnPlateau reducing learning rate to 2.499999936844688e-05.
+640/640 - 539s - 843ms/step - loss: 0.0620 - val_loss: 0.0755 - epoch_seconds: 520.5000 - learning_rate: 5.0000e-05 - train_eval_loss: 0.0645 - train_eval_seconds: 19.0000
+Epoch 27/30
+ - train_eval_loss: 0.0621 (epoch-end weights, 137 batches)
+
+Epoch 27: val_loss did not improve from 0.07195
+640/640 - 540s - 844ms/step - loss: 0.0602 - val_loss: 0.0737 - epoch_seconds: 520.6000 - learning_rate: 2.5000e-05 - train_eval_loss: 0.0621 - train_eval_seconds: 19.4000
+Epoch 28/30
+ - train_eval_loss: 0.0622 (epoch-end weights, 137 batches)
+
+Epoch 28: val_loss did not improve from 0.07195
+
+Epoch 28: ReduceLROnPlateau reducing learning rate to 1.249999968422344e-05.
+640/640 - 538s - 841ms/step - loss: 0.0598 - val_loss: 0.0747 - epoch_seconds: 519.0000 - learning_rate: 2.5000e-05 - train_eval_loss: 0.0622 - train_eval_seconds: 19.0000
+Epoch 29/30
+ - train_eval_loss: 0.0606 (epoch-end weights, 137 batches)
+
+Epoch 29: val_loss did not improve from 0.07195
+640/640 - 538s - 840ms/step - loss: 0.0590 - val_loss: 0.0737 - epoch_seconds: 518.8000 - learning_rate: 1.2500e-05 - train_eval_loss: 0.0606 - train_eval_seconds: 18.9000
+Epoch 30/30
+ - train_eval_loss: 0.0603 (epoch-end weights, 137 batches)
+
+Epoch 30: val_loss did not improve from 0.07195
+
+Epoch 30: ReduceLROnPlateau reducing learning rate to 6.24999984211172e-06.
+640/640 - 539s - 843ms/step - loss: 0.0585 - val_loss: 0.0740 - epoch_seconds: 520.3000 - learning_rate: 1.2500e-05 - train_eval_loss: 0.0603 - train_eval_seconds: 19.0000
+
+done. best val_loss 0.07195 at epoch 18.
+next: python downscaling_lab/evaluate.py --run downscaling_lab/runs/unet3d_coarse/training_10&20epch
+TensorFlow GPU(s): /physical_device:GPU:0
+Temporal (3D) architecture: running on the CPU, which is faster than Metal's Conv3D. Pass --device gpu to override.
+TensorFlow 2.18.0; selected device: /CPU:0
+
+=== unet3d_coarse / training_10&20epch (best) on 4381 test steps ===
+downscaling (mm/6h)              model  bilinear
+RMSE_mm                          2.585     2.995
+MAE_mm                           1.148     1.531
+bias_mm                         -0.140     0.130
+pearson_r                        0.784     0.698
+FSS_1mm_1px                      0.776     0.720
+FSS_1mm_3px                      0.791     0.732
+FSS_1mm_9px                      0.816     0.753
+FSS_1mm_25px                     0.859     0.794
+FSS_5mm_1px                      0.666     0.559
+FSS_5mm_3px                      0.687     0.575
+FSS_5mm_9px                      0.722     0.607
+FSS_5mm_25px                     0.784     0.670
+FSS_10mm_1px                     0.578     0.419
+FSS_10mm_3px                     0.604     0.436
+FSS_10mm_9px                     0.646     0.470
+FSS_10mm_25px                    0.722     0.543
+spatial_r_mean                   0.699     0.622
+temporal_r_mean                  0.784     0.689
+
+classes from rain (8x11)         model  always-0  ens-mean
+accuracy                         0.667     0.547     0.543
+balanced_accuracy                0.599     0.250     0.515
+macro_f1                         0.604     0.177     0.499
+heavy_POD                        0.451     0.000     0.317
+heavy_FAR                        0.347     0.000     0.475
+heavy_CSI                        0.364     0.000     0.247
+
+correlation                      model  bilinear
+spatial_r_mean                   0.699     0.622
+spatial_r_median                 0.783     0.689
+spatial_r_mean_all_steps         0.662     0.598
+temporal_r_mean                  0.784     0.689
+temporal_r_min                   0.642     0.546
+temporal_r_p10                   0.724     0.611
+domain_mean_series_r             0.898     0.819
+
+by time (mm/6h)                  n   truth   model    bias     MAE   b.MAE       r
+00 UTC (08 LT)                1095   2.138   1.920  -0.219   1.418   2.023   0.730
+06 UTC (14 LT)                1095   2.482   2.631   0.149   0.889   1.297   0.921
+12 UTC (20 LT)                1095   1.717   1.505  -0.212   1.047   1.359   0.767
+18 UTC (02 LT)                1096   1.499   1.221  -0.278   1.236   1.445   0.636
+NE_monsoon_NDJFM              1813   2.405   2.252  -0.154   1.307   1.680   0.806
+inter_monsoon_AM               732   2.074   1.893  -0.181   1.284   1.727   0.730
+SW_monsoon_JJAS               1464   1.297   1.205  -0.092   0.852   1.208   0.735
+inter_monsoon_O                372   2.163   1.979  -0.183   1.270   1.691   0.759
+
+scaled predictions above 1.0: 0 (max 0.934); capped at 1.0
+
+mean rain mm/6h  truth 1.959 | model 1.819 | baseline 2.089
+saved to downscaling_lab/runs/unet3d_coarse/training_10&20epch/eval
