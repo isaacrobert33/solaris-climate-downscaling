@@ -33,10 +33,16 @@ def fss_loss(mask_size=3, cutoff=0.5, c=10.0):
     return loss
 
 
-def rain_loss(fss_weight=0.1, mask_size=3):
-    """MAE (gets the amounts right) + fss_weight * FSS (gets heavy-rain areas right)."""
-    fss = fss_loss(mask_size)
+def rain_loss(fss_weight=0.1, mask_size=3, cutoff=0.5, heavy_weight=0.0):
+    """MAE (gets the amounts right) + fss_weight * FSS (gets heavy-rain areas right).
+    heavy_weight > 0 weights each pixel's absolute error by 1 + heavy_weight * y_true (scaled, 0..1), so
+    errors on heavy rain cost more; MAE's pull towards the median (a dry bias on skewed rain) weakens.
+    The defaults reproduce the original loss exactly."""
+    fss = fss_loss(mask_size, cutoff)
 
     def loss(y_true, y_pred):
-        return tf.reduce_mean(tf.abs(y_true - y_pred)) + fss_weight * fss(y_true, y_pred)
+        err = tf.abs(y_true - y_pred)
+        if heavy_weight:
+            err = err * (1.0 + heavy_weight * y_true)
+        return tf.reduce_mean(err) + fss_weight * fss(y_true, y_pred)
     return loss

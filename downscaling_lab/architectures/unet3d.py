@@ -80,20 +80,20 @@ def _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout):
 
 # --------------------------------------------------------------------------- sequence-to-sequence
 
-@register("unet3d_seq", temporal=True, sequence_output=True,
-          defaults=dict(time_window=5, base_filters=16, depth=2, dropout=0.0, work_factor=4),
-          description="3D U-Net, sequence-to-sequence: keeps time end to end, collapses only channels "
-                      "after dec0 -> (5, 32, 44, 1), fixed bilinear to (5, 96, 132, 1)")
-def build_seq(input_shape, output_hw, n_classes, time_window, base_filters, depth, dropout, work_factor):
-    H, W = output_hw
-    wh, ww = _work_grid(input_shape, output_hw, depth, work_factor)
-    inp, x = _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout)
-    rain_work = layers.Conv3D(1, 1, name="channel_collapse")(x)                 # (T, wh, ww, 1)
-    if (wh, ww) == (H, W):
-        rain = layers.Identity(name="rain")(rain_work)
-    else:
-        rain = layers.TimeDistributed(layers.Resizing(H, W, interpolation="bilinear"), name="rain")(rain_work)
-    return keras.Model(inp, {"rain": rain}, name="unet3d_seq")
+# @register("unet3d_seq", temporal=True, sequence_output=True,
+#           defaults=dict(time_window=5, base_filters=16, depth=2, dropout=0.0, work_factor=4),
+#           description="3D U-Net, sequence-to-sequence: keeps time end to end, collapses only channels "
+#                       "after dec0 -> (5, 32, 44, 1), fixed bilinear to (5, 96, 132, 1)")
+# def build_seq(input_shape, output_hw, n_classes, time_window, base_filters, depth, dropout, work_factor):
+#     H, W = output_hw
+#     wh, ww = _work_grid(input_shape, output_hw, depth, work_factor)
+#     inp, x = _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout)
+#     rain_work = layers.Conv3D(1, 1, name="channel_collapse")(x)                 # (T, wh, ww, 1)
+#     if (wh, ww) == (H, W):
+#         rain = layers.Identity(name="rain")(rain_work)
+#     else:
+#         rain = layers.TimeDistributed(layers.Resizing(H, W, interpolation="bilinear"), name="rain")(rain_work)
+#     return keras.Model(inp, {"rain": rain}, name="unet3d_seq")
 
 
 # --------------------------------------------------------------------------- sequence-to-one

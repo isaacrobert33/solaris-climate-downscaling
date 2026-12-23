@@ -66,8 +66,8 @@ def git_commit():
         return None
 
 
-RESUMABLE = ["batch_size", "lr", "lr_patience", "lr_factor", "min_lr", "fss_weight", "class_loss_weight",
-             "patience", "seed", "limit_train", "limit_val", "train_eval"]
+RESUMABLE = ["batch_size", "lr", "lr_patience", "lr_factor", "min_lr", "fss_weight", "fss_cutoff", "fss_mask",
+             "heavy_weight", "class_loss_weight", "patience", "seed", "limit_train", "limit_val", "train_eval"]
 
 
 def read_history(path):
@@ -115,7 +115,7 @@ def load_resume(args, given):
             "lr_given": "--lr" in given}
 
 
-def main() -> None:
+def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true", help="list registered architectures and exit")
     ap.add_argument("--arch", help="architecture name (see --list)")
@@ -125,6 +125,12 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--fss-weight", type=float, default=0.1, help="weight of FSS relative to MAE in the rain loss")
+    ap.add_argument("--fss-cutoff", type=float, default=0.5,
+                    help="rain threshold of the FSS loss term in scaled units (0.5 ~ 16 mm/6h, 0.65 ~ 38 mm/6h)")
+    ap.add_argument("--fss-mask", type=int, default=3, help="neighbourhood (pixels) of the FSS loss term")
+    ap.add_argument("--heavy-weight", type=float, default=0.0,
+                    help="weight each pixel's absolute error by 1 + heavy_weight * scaled true rain, so errors on "
+                         "heavy rain cost more (0 = plain MAE)")
     ap.add_argument("--class-loss-weight", type=float, default=0.01, help="only used by models with a 'class' output")
     ap.add_argument("--patience", type=int, default=0, help="early-stopping patience in epochs (0 = off)")
     ap.add_argument("--lr-patience", type=int, default=0, metavar="N",
@@ -146,11 +152,22 @@ def main() -> None:
                     help="continue a finished or interrupted run from its last.keras (weights and Adam state) up "
                          "to --epochs in total; architecture, hyper-parameters and training settings come from "
                          "its config.json unless given again on the command line")
-    args = ap.parse_args()
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
     resume = None
     if args.resume:
         given = {a.split("=")[0] for a in sys.argv[1:] if a.startswith("--")}
         resume = load_resume(args, given)
+    run(args, resume)
+
+
+def run(args, resume=None, extra_callbacks=None):
+    """Train one run. extra_callbacks(ctx) -> list of Keras callbacks, called once the model and data exist;
+    ctx holds model, train, val, spec, hp, time_window, run_dir, device and config. Their logs reach
+    history.csv. Returns {"run_dir", "config"}."""
     if args.lr_patience and not 0 < args.lr_factor < 1:
         raise ValueError("--lr-factor must be between 0 and 1")
     if args.lr_patience and args.patience and args.patience <= args.lr_patience:
@@ -195,7 +212,7 @@ def main() -> None:
     with tf.device(device):
         if resume:   # weights + optimizer state; the losses are rebuilt and re-attached below
             model = keras.models.load_model(os.path.join(run_dir, "last.keras"),
-                                            custom_objects={"loss": rain_loss(args.fss_weight),
+                                            custom_objects={"loss": rain_loss(args.fss_weight, args.fss_mask, args.fss_cutoff, args.heavy_weight),
                                                             "wcce": weighted_categorical_crossentropy([1.0])})
             optimizer = model.optimizer
             if resume["lr_given"]:
@@ -213,7 +230,7 @@ def main() -> None:
     if "rain" not in outputs or not set(outputs) <= {"rain", "class"}:
         raise ValueError(f"{args.arch} must output a dict with 'rain' (and optionally 'class'), got {outputs}")
 
-    loss, loss_weights = {"rain": rain_loss(args.fss_weight)}, {"rain": 1.0}
+    loss, loss_weights = {"rain": rain_loss(args.fss_weight, args.fss_mask, args.fss_cutoff, args.heavy_weight)}, {"rain": 1.0}
     if "class" in outputs:
         freq = np.bincount(train["cls"].ravel(), minlength=dataio.N_CLASSES) / train["cls"].size
         loss["class"] = weighted_categorical_crossentropy(1.0 / np.maximum(freq, 1e-6))
@@ -231,7 +248,7 @@ def main() -> None:
         "n_params": int(model.count_params()),
         "training": {k: getattr(args, k) for k in
                      ["epochs", "batch_size", "lr", "lr_patience", "lr_factor", "min_lr",
-                      "fss_weight", "class_loss_weight", "patience", "seed",
+                      "fss_weight", "fss_cutoff", "fss_mask", "heavy_weight", "class_loss_weight", "patience", "seed",
                       "limit_train", "limit_val", "train_eval"]},
         "n_train": len(train["X"]), "n_val": len(val["X"]),
         "device": device, "tensorflow": tf.__version__,
@@ -316,6 +333,11 @@ def main() -> None:
         idx = (blocks[:, None] * bs + np.arange(bs)).ravel()
         config["train_eval_steps"] = int(len(idx))
         callbacks.insert(1, TrainEval(make(train, False, idx)))   # before CSVLogger, so its columns are logged
+    if extra_callbacks:                            # before CSVLogger, so the columns they add are logged
+        ctx = {"model": model, "train": train, "val": val, "spec": spec, "hp": hp, "time_window": time_window,
+               "run_dir": run_dir, "device": device, "config": config}
+        at = next(i for i, c in enumerate(callbacks) if isinstance(c, keras.callbacks.CSVLogger))
+        callbacks[at:at] = list(extra_callbacks(ctx))
     train_batches = make(train, True)
     for _ in range(initial_epoch):                 # same shuffle order as an uninterrupted run would use
         train_batches.on_epoch_end()
@@ -343,6 +365,7 @@ def main() -> None:
     save_config()
     print(f"\ndone. best val_loss {config['best_val_loss']:.5f} at epoch {config['best_epoch']}."
           f"\nnext: python downscaling_lab/evaluate.py --run {os.path.relpath(run_dir)}")
+    return {"run_dir": run_dir, "config": config}
 
 
 if __name__ == "__main__":
