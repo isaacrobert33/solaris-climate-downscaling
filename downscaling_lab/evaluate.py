@@ -25,8 +25,8 @@ Usage (from the repo root):
     python downscaling_lab/evaluate.py --run downscaling_lab/runs/unet3d/<run-name> --save-netcdf
     python downscaling_lab/evaluate.py --run downscaling_lab/runs/unet3d/<run-name> --device cpu
 
---device auto (default) runs the model's predictions on the GPU when TensorFlow sees one, else the CPU.
-The scoring itself is NumPy and stays on the CPU.
+--device auto (default) runs the predictions of 2D architectures on the GPU when TensorFlow sees one and
+of temporal/3D ones on the CPU (see device.py). The scoring itself is NumPy and stays on the CPU.
 """
 import argparse
 import importlib.util
@@ -242,10 +242,10 @@ def main():
                     help="sequence-output models only: take each step from the window centred on it "
                          "(center) or average all windows containing it (mean)")
     args = ap.parse_args()
-    device = select_device(args.device)            # before the model is loaded
 
     config = json.load(open(os.path.join(args.run, "config.json")))
     spec = architectures.get(config["arch"])
+    device = select_device(args.device, spec.temporal)   # before the model is loaded
     time_window = int(config["hparams"].get("time_window", 1))
     seq = bool(config.get("sequence_output", False))
     out_dir = os.path.join(args.run, "eval" + ("" if args.checkpoint == "best" else "_last")

@@ -1,0 +1,65 @@
+{
+  "arch": "unet3d_hr_calendar",
+  "description": "unet3d_hr (sequence-to-sequence 3D U-Net at 96x132) + time of day and day of year for every window step; calendar=false is the control",
+  "temporal": true,
+  "sequence_output": true,
+  "calendar_inputs": true,
+  "hparams": {
+    "time_window": 5,
+    "base_filters": 8,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "kt": 3,
+    "ks": 3,
+    "factorized": false,
+    "dropout": 0.0,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": true,
+    "time_mode": "concat"
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 364751,
+  "training": {
+    "epochs": 30,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lr_patience": 2,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 5,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": -1
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "device": "/GPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a7c1742",
+  "created": "2026-12-16T01:57:39",
+  "command": "python downscaling_lab/train.py --arch unet3d_hr_calendar --epochs 30 --name tw5_lrsched --lr-patience 2 --patience 5 --device gpu",
+  "train_eval_steps": 4384,
+  "epochs_completed": 30,
+  "best_val_loss": 0.0962662324309349,
+  "best_epoch": 29,
+  "final_learning_rate": 4.999999873689376e-05,
+  "train_minutes": 6283.0
+}

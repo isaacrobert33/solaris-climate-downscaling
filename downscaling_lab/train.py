@@ -7,8 +7,8 @@ the same architecture) never mix:
     downscaling_lab/runs/<arch>/<run-name>/
         config.json         architecture, hyper-parameters, training settings, git commit, timings
         model_summary.txt   layer-by-layer summary
-        history.csv         per-epoch train/val losses and epoch duration; train_eval_* columns hold the
-                            training loss re-scored with the epoch-end weights (see --train-eval)
+        history.csv         per-epoch train/val losses, learning rate and epoch duration; train_eval_* columns
+                            hold the training loss re-scored with the epoch-end weights (see --train-eval)
         best.keras          weights with the lowest validation loss   <- evaluate.py uses this
         last.keras          weights after the final epoch
 
@@ -18,10 +18,12 @@ Usage (from the repo root):
     python downscaling_lab/train.py --arch unet3d --hp time_window=3 base_filters=32 --name tw3_f32
     python downscaling_lab/train.py --arch srresnet_multitask --epochs 20
     python downscaling_lab/train.py --arch unet3d --epochs 1 --limit-train 512 --limit-val 256 --name smoke
-    python downscaling_lab/train.py --arch unet3d --epochs 20 --device gpu    # fail if no GPU is visible
+    python downscaling_lab/train.py --arch unet3d_hr --epochs 30 --lr-patience 2 --patience 5   # halve lr on plateau
+    python downscaling_lab/train.py --arch srresnet_multitask --device gpu    # fail if no GPU is visible
 
---device auto (default) trains on the GPU when TensorFlow sees one (Apple silicon: tensorflow-metal,
-see model/requirements-metal.txt) and on the CPU otherwise. The device used is saved in config.json.
+--device auto (default) trains 2D architectures on the GPU when TensorFlow sees one (Apple silicon:
+tensorflow-metal, see model/requirements-metal.txt) and temporal/3D ones on the CPU, where Conv3D is faster
+than on Metal (see device.py for timings). The device used is saved in config.json.
 """
 import argparse
 import json
@@ -75,6 +77,11 @@ def main() -> None:
     ap.add_argument("--fss-weight", type=float, default=0.1, help="weight of FSS relative to MAE in the rain loss")
     ap.add_argument("--class-loss-weight", type=float, default=0.01, help="only used by models with a 'class' output")
     ap.add_argument("--patience", type=int, default=0, help="early-stopping patience in epochs (0 = off)")
+    ap.add_argument("--lr-patience", type=int, default=0, metavar="N",
+                    help="multiply the learning rate by --lr-factor after N epochs without a val_loss "
+                         "improvement (ReduceLROnPlateau; 0 = off, constant learning rate)")
+    ap.add_argument("--lr-factor", type=float, default=0.5, help="learning-rate multiplier on each plateau")
+    ap.add_argument("--min-lr", type=float, default=1e-6, help="the learning rate is never reduced below this")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--limit-train", type=int, help="use only the first N training steps (quick tests)")
     ap.add_argument("--limit-val", type=int, help="use only the first N validation steps (quick tests)")
@@ -86,6 +93,11 @@ def main() -> None:
     ap.add_argument("--overwrite", action="store_true", help="allow reusing an existing run folder")
     ap.add_argument("--device", choices=DEVICE_CHOICES, default="auto", help=DEVICE_HELP)
     args = ap.parse_args()
+    if args.lr_patience and not 0 < args.lr_factor < 1:
+        raise ValueError("--lr-factor must be between 0 and 1")
+    if args.lr_patience and args.patience and args.patience <= args.lr_patience:
+        print(f"Warning: --patience {args.patience} <= --lr-patience {args.lr_patience}: training stops before "
+              "the reduced learning rate gets an epoch to help; use a larger --patience")
 
     if args.list or not args.arch:
         print("Registered architectures:")
@@ -109,7 +121,7 @@ def main() -> None:
     import keras                                   # late import: TF start-up is slow
     import tensorflow as tf
     from losses import rain_loss, weighted_categorical_crossentropy
-    device = select_device(args.device)            # before any model is built
+    device = select_device(args.device, spec.temporal)   # before any model is built
     keras.utils.set_random_seed(args.seed)
 
     train, val = dataio.load_split("train", args.limit_train), dataio.load_split("val", args.limit_val)
@@ -144,7 +156,8 @@ def main() -> None:
         "hparams": hp, "input_shape": list(input_shape), "outputs": outputs,
         "n_params": int(model.count_params()),
         "training": {k: getattr(args, k) for k in
-                     ["epochs", "batch_size", "lr", "fss_weight", "class_loss_weight", "patience", "seed",
+                     ["epochs", "batch_size", "lr", "lr_patience", "lr_factor", "min_lr",
+                      "fss_weight", "class_loss_weight", "patience", "seed",
                       "limit_train", "limit_val", "train_eval"]},
         "n_train": len(train["X"]), "n_val": len(val["X"]),
         "device": device, "tensorflow": tf.__version__,
@@ -161,6 +174,8 @@ def main() -> None:
 
         def on_epoch_end(self, epoch, logs=None):
             logs["epoch_seconds"] = round(time.time() - self.t0, 1)
+            # the rate used during this epoch (ReduceLROnPlateau logs the same value, then lowers it)
+            logs["learning_rate"] = float(keras.ops.convert_to_numpy(self.model.optimizer.learning_rate))
 
     class TrainEval(keras.callbacks.Callback):
         """Re-score a fixed training subset at the end of each epoch, the same way Keras scores validation:
@@ -183,6 +198,10 @@ def main() -> None:
                  keras.callbacks.ModelCheckpoint(os.path.join(run_dir, "best.keras"), monitor="val_loss",
                                                  save_best_only=True, verbose=1),
                  keras.callbacks.CSVLogger(os.path.join(run_dir, "history.csv"))]
+    if args.lr_patience:                            # before CSVLogger, like the others that add columns
+        callbacks.insert(-1, keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=args.lr_factor,
+                                                               patience=args.lr_patience, min_lr=args.min_lr,
+                                                               verbose=1))
     if args.patience:
         callbacks.append(keras.callbacks.EarlyStopping(monitor="val_loss", patience=args.patience))
 
@@ -210,7 +229,8 @@ def main() -> None:
 
     val_losses = hist.history["val_loss"]
     config.update(epochs_completed=len(val_losses), best_val_loss=float(np.min(val_losses)),
-                  best_epoch=int(np.argmin(val_losses)) + 1, train_minutes=round((time.time() - t0) / 60, 1))
+                  best_epoch=int(np.argmin(val_losses)) + 1,
+                  final_learning_rate=float(keras.ops.convert_to_numpy(model.optimizer.learning_rate)), train_minutes=round((time.time() - t0) / 60, 1))
     save_config()
     print(f"\ndone. best val_loss {config['best_val_loss']:.5f} at epoch {config['best_epoch']}."
           f"\nnext: python downscaling_lab/evaluate.py --run {os.path.relpath(run_dir)}")

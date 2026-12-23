@@ -18,6 +18,10 @@ downscaling_lab/
                                             step; defaults = the bilinear_reflect_res run;
                                             calendar=false rebuilds unet3d_hr exactly
     srresnet_multitask.py   the repo's original model/Network.py, as the reference
+    unet_convlstm.py        unet_convlstm: U-Net at 96x132 with per-step 2D convs and a ConvLSTM temporal core at
+                                            the 8x11 bottleneck; bidirectional or forward (causal, past-only)
+    cnn_dense.py            cnn_dense: simple CNN on the native 8x11 grid + a dense layer with one output
+                                            per 96x132 grid point (DeepESD-style, no interpolation)
   dataio.py                 loads splits, builds time windows, batches, prediction
   losses.py                 MAE + FSS rain loss, weighted cross-entropy for class heads
   train.py                  train any architecture  -> runs/<arch>/<run>/
@@ -29,7 +33,7 @@ downscaling_lab/
 ## Workflow (from the repo root)
 
 ```bash
-PY=../hands-on-ml/.venv/bin/python             # the env with TensorFlow
+PY=~/.venvs/srgan-metal/bin/python             # TensorFlow + Metal GPU (model/requirements-metal.txt)
 
 $PY downscaling_lab/train.py --list            # what architectures exist
 $PY downscaling_lab/train.py --arch unet3d --epochs 20 --name tw5
@@ -38,6 +42,12 @@ $PY downscaling_lab/train.py --arch srresnet_multitask --epochs 20 --name ref
 $PY downscaling_lab/evaluate.py --run downscaling_lab/runs/srresnet_multitask/ref
 $PY downscaling_lab/compare.py
 ```
+
+`train.py` and `evaluate.py` take `--device auto|gpu|cpu`, like `model/train.py`. `auto` (the default) runs 2D
+architectures (`srresnet_multitask`, `unet2d_calendar`) on the GPU, about 2-3x faster than the CPU on Apple silicon.
+Temporal (3D) architectures stay on the CPU: Metal's Conv3D is slower than the CPU, and `unet3d` and
+`unet3d_hr_calendar` deadlock on the GPU at batch 32. Timings are in `device.py`. The device used is recorded in
+`config.json` and `metrics.json`.
 
 To change hyper-parameters without editing code, use `--hp`:
 `--hp time_window=3 base_filters=32 --name tw3_f32`. The values are saved in that run's `config.json`.
@@ -54,6 +64,12 @@ Evaluation caps the scaled prediction at 1.0 (the wettest training value) before
 
 After every epoch, training also re-scores a fixed subset of the training years with the epoch-end weights, exactly the way validation is scored. The subset is random blocks of consecutive steps, as many steps as the validation set. These numbers go in the `train_eval_*` columns of `history.csv`. Compare those columns with `val_*`. The plain `loss` / `rain_loss` columns are a running average taken while the weights were still changing, with BatchNorm in training mode, so they run higher. `--train-eval N` sets the subset size and `--train-eval 0` turns it off. It adds about one validation pass per epoch.
 
+`--lr-patience N` lowers the learning rate when validation stops improving (Keras `ReduceLROnPlateau`). After N
+epochs without a better `val_loss`, the rate is multiplied by `--lr-factor` (default 0.5), down to `--min-lr`
+(default 1e-6). It is off by default. `history.csv` has a `learning_rate` column with the rate used in each epoch,
+and `config.json` records `final_learning_rate`. Combined with early stopping, give `--patience` more epochs than
+`--lr-patience`, e.g. `--lr-patience 2 --patience 5`, so the lower rate gets a chance before training stops.
+
 For a quick check that everything runs: `--epochs 1 --limit-train 512 --limit-val 256 --name smoke`, and `--limit 200` on evaluate.
 
 ## What one run folder contains
@@ -62,7 +78,7 @@ For a quick check that everything runs: `--epochs 1 --limit-train 512 --limit-va
 |---|---|
 | `config.json` | architecture, hyper-parameters, training settings, parameter count, git commit, command, training time |
 | `model_summary.txt` | layer-by-layer shapes |
-| `history.csv` | loss per epoch (train running average, train re-scored `train_eval_*`, val; per output) and seconds per epoch |
+| `history.csv` | loss per epoch (train running average, train re-scored `train_eval_*`, val; per output), learning rate and seconds per epoch |
 | `best.keras` / `last.keras` | lowest-validation-loss weights / final weights |
 | `eval/metrics.json` | RMSE, MAE, bias, r, FSS, and classes-from-rain scores, plus baselines |
 | `eval/spatial_comparison.png` | input, model, truth and error maps |
@@ -117,6 +133,49 @@ $PY downscaling_lab/train.py --arch unet2d_calendar --epochs 20 --hp time_mode=f
 Compare `cal_concat` with `control` (same network, no calendar) to see what the calendar adds, and with
 `unet3d_hr` to see how a single step plus calendar does against a ±12 h window. `--hp base_filters=12`
 (~0.31 M parameters) matches `unet3d_hr`'s size; the default 16 has ~0.54 M.
+
+## The dense-output CNN (`cnn_dense`)
+
+`cnn_dense` is the standard "simple CNN" baseline of statistical downscaling (Baño-Medina et al. 2020; DeepESD 2022). It does not interpolate the input and has no U-Net. Three Conv2D-ReLU layers (50, 25 and 10 filters, 3×3) work on the native 8×11 GEFS grid. The features are then flattened, and a Dense layer predicts all 96×132 = 12,672 target points at once. Each target point is one output neuron with its own weights, so there is no loop over grid points.
+
+Per-point weights let the model learn local effects such as orography and coastlines. The cost is that the model only works for this exact grid and domain, and its output is not translation-equivariant. Almost all of its ~11.2 M parameters are in that output layer. `--hp bottleneck=256` inserts a low-rank Dense layer that brings it to ~3.5 M, and `--hp dropout=0.2` adds dropout before the head. The model is trained with the shared MAE + FSS loss, not DeepESD's Bernoulli-gamma loss for precipitation.
+
+```bash
+$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --name deepesd
+$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --hp bottleneck=256 --name deepesd_bn256
+```
+
+## The ConvLSTM U-Net (`unet_convlstm`)
+
+In `unet3d_hr`, time is mixed by 3×3×3 kernels, so one layer sees only ±1 step, and the window comes in
+only through depth. `unet_convlstm` splits the work. Every convolution has a time kernel of 1, so the encoder
+and decoder work on each step on its own at 96×132. All mixing across time happens in ConvLSTM layers at the
+8×11 bottleneck (the native GEFS grid), whose recurrent state runs through the whole window. The ConvLSTM
+output is added back through a zero-initialised 1×1×1 conv, so training starts from a per-step 2D U-Net and
+the temporal core grows in. The residual bilinear head, reflect padding and bilinear up-sampling are the same
+as in the best `unet3d_hr` run. It is sequence-to-sequence, so evaluation works unchanged.
+
+| `--hp` | default | effect |
+|---|---|---|
+| `direction` | `bi` | `bi`: forward + backward ConvLSTM, each step sees the whole window. `forward`: causal, step t is predicted from t−12h … t only (with the default `--temporal-agg center`), the past-only model for real-time use |
+| `lstm_layers` | `1` | stacked ConvLSTM layers; `0` removes the temporal core (a per-step 2D U-Net, the control) |
+| `lstm_filters`, `lstm_ks` | `32`, `3` | ConvLSTM width (per direction) and kernel |
+| `skip_lstm` | `[]` | encoder levels whose skips also get a ConvLSTM, e.g. `[2]` (24×33); level 0 (96×132) is slow |
+| `calendar` | `false` | feed time of day / day of year to the ConvLSTM, as in `unet3d_hr_calendar` |
+
+Defaults: ~0.36 M parameters, about the same as `unet3d_hr` (0.357 M). On the 512-sample smoke test (CPU, batch
+32) one epoch took 46 s, against 81 s for `unet3d_hr` with the same options.
+
+```bash
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --name bi
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp lstm_layers=0 --name no_time
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp direction=forward --name causal
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp direction=forward time_window=9 --name causal_tw9
+```
+
+`bi` against `no_time` shows what the temporal core adds, and `bi` against `unet3d_hr/bilinear_reflect_res` shows
+ConvLSTM against 3D convolution at a similar size. `causal` shows the cost of dropping the future steps. With
+`direction=forward` only the steps before the centre are useful, so `time_window=9` gives t−24h … t of history.
 
 ## Comparing fairly
 

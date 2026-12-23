@@ -1,0 +1,54 @@
+{
+  "arch": "cnn_dense",
+  "description": "Simple CNN on the native 8x11 grid + dense layer with one output per 96x132 grid point (DeepESD-style, no interpolation)",
+  "temporal": false,
+  "sequence_output": false,
+  "calendar_inputs": false,
+  "hparams": {
+    "filters": [
+      50,
+      25,
+      10
+    ],
+    "ks": 3,
+    "dropout": 0.0,
+    "bottleneck": 0
+  },
+  "input_shape": [
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 11183467,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lr_patience": 0,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "fss_weight": 0.1,
+    "class_loss_weight": 0.01,
+    "patience": 5,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": -1
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "device": "/GPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a7c1742",
+  "created": "2026-12-22T00:39:54",
+  "command": "python downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --name deepesd",
+  "train_eval_steps": 4384,
+  "epochs_completed": 20,
+  "best_val_loss": 0.08380809426307678,
+  "best_epoch": 20,
+  "final_learning_rate": 9.999999747378752e-05,
+  "train_minutes": 5.3
+}

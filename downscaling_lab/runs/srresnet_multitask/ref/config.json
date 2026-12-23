@@ -29,7 +29,14 @@
   },
   "n_train": 20457,
   "n_val": 4381,
-  "git_commit": "b6c21b2",
-  "created": "2026-12-15T13:45:42",
-  "command": "python downscaling_lab/train.py --arch srresnet_multitask --epochs 20 --name training_20ep"
+  "device": "/GPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a7c1742",
+  "created": "2026-12-15T15:42:24",
+  "command": "python downscaling_lab/train.py --arch srresnet_multitask --epochs 20 --name ref",
+  "train_eval_steps": 4384,
+  "epochs_completed": 20,
+  "best_val_loss": 0.112819142639637,
+  "best_epoch": 16,
+  "train_minutes": 296.0
 }
