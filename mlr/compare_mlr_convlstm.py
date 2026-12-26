@@ -259,22 +259,8 @@ def make_plots(mlr_key):
         fig.savefig(os.path.join(out, name), dpi=140, bbox_inches="tight", facecolor="white")
         plt.close(fig)
 
-    coast = []
-    try:
-        from cartopy.io import shapereader
-        p = os.path.expanduser("~/.local/share/cartopy/shapefiles/natural_earth/physical/ne_10m_coastline.shp")
-        if os.path.exists(p):
-            from shapely.geometry import box
-            for g in shapereader.Reader(p).geometries():
-                g = g.intersection(box(LON.min(), LAT.min(), LON.max(), LAT.max()))
-                coast += [np.array(s.coords) for s in getattr(g, "geoms", [g]) if not s.is_empty]
-    except ImportError:
-        pass
-
     def draw(ax, field, **kw):
         im = ax.pcolormesh(LON, LAT, field, shading="nearest", rasterized=True, **kw)
-        for c in coast:
-            ax.plot(c[:, 0], c[:, 1], color="#333", lw=0.7)
         ax.set(aspect="equal", xlim=(LON.min(), LON.max()), ylim=(LAT.min(), LAT.max()))
         ax.grid(False)
         ax.tick_params(labelsize=7.5)
@@ -333,15 +319,15 @@ def make_plots(mlr_key):
     finish(fig, "01_spatial_comparison.png", "Coarse GEFS input → MLR and U-Net ConvLSTM vs reanalysis "
            "(green = too wet, brown = too dry)")
 
-    # 3 -- wet-tail maps
+    # 2 -- wet-tail maps
     ext = {k: np.percentile(F[k], [90, 95, 99], axis=0) for k in keys}
     map_rows([(f"{q}th percentile\nat each pixel", {k: ext[k][i] for k in keys}) for i, q in enumerate((90, 95, 99))]
              + [("Maximum\nat each pixel", {k: F[k].max(0) for k in keys})],
-             "03_maps_extreme_percentiles.png", "How heavy the heaviest rain gets at each place (test period)")
+             "02_maps_extreme_percentiles.png", "How heavy the heaviest rain gets at each place (test period)")
 
-    # 4 -- temporal correlation
+    # 3 -- temporal correlation
     rt = {k: Z[k]["rt"] for k in models}
-    fig, ax = plt.subplots(1, 4, figsize=(20, 3.9), constrained_layout=True, width_ratios=[1, 1, 1, .9])
+    fig, ax = plt.subplots(1, 3, figsize=(16, 3.9), constrained_layout=True)
     lo = np.floor(min(np.nanmin(r) for r in rt.values()) * 20) / 20
     for a, k in zip(ax, models):
         im = draw(a, rt[k], cmap=RAIN, vmin=lo, vmax=1)
@@ -352,14 +338,9 @@ def make_plots(mlr_key):
     im = draw(ax[2], d, cmap=DIFF, vmin=-lim, vmax=lim)
     ax[2].set_title(f"{L['convlstm']} − {L[mlr_key]}\nConvLSTM better at {(d > 0).mean():.1%} of pixels")
     fig.colorbar(im, ax=ax[2], label="Δr", shrink=.85, pad=.01)
-    bins = np.linspace(lo, 1, 50)
-    for k in models:
-        ax[3].hist(rt[k].ravel(), bins, color=COL[k], alpha=.65, label=L[k])
-    ax[3].set(xlabel="temporal r", ylabel="pixels", title="Distribution over pixels")
-    ax[3].legend()
-    finish(fig, "04_temporal_correlation.png", "Temporal correlation: is the timing right at each place?")
+    finish(fig, "03_temporal_correlation.png", "Temporal correlation: is the timing right at each place?")
 
-    # 6-9 -- time series
+    # 4-7 -- time series
     day = times.astype("datetime64[D]")
     ud, inv, n = np.unique(day, return_inverse=True, return_counts=True)
     full = n == 4
@@ -383,9 +364,9 @@ def make_plots(mlr_key):
         ax[0].legend(ncols=3, loc="upper right")
         finish(fig, name, title)
 
-    series([mlr_key], "06_timeseries_mlr_vs_reanalysis.png", f"{L[mlr_key]} vs reanalysis: daily domain-mean rain")
-    series(["convlstm"], "07_timeseries_convlstm_vs_reanalysis.png", "U-Net ConvLSTM vs reanalysis: daily domain-mean rain")
-    series(models, "08_timeseries_both_vs_reanalysis.png", "Both models vs reanalysis: daily domain-mean rain")
+    series([mlr_key], "04_timeseries_mlr_vs_reanalysis.png", f"{L[mlr_key]} vs reanalysis: daily domain-mean rain")
+    series(["convlstm"], "05_timeseries_convlstm_vs_reanalysis.png", "U-Net ConvLSTM vs reanalysis: daily domain-mean rain")
+    series(models, "06_timeseries_both_vs_reanalysis.png", "Both models vs reanalysis: daily domain-mean rain")
 
     month = times.astype("datetime64[M]")
     um, mi, mn = np.unique(month, return_inverse=True, return_counts=True)
@@ -403,9 +384,9 @@ def make_plots(mlr_key):
             a.plot(times[m], dm[k][m], color=COL[k], lw=1.7, label=L[k])
         a.set(ylabel="mm / 6 h", ylim=(0, None), xlim=(times[m][0], times[m][-1]), title=f"{lab} month at 6-hourly steps: {mth}")
         a.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
-    finish(fig, "09_timeseries_monthly_and_zoom.png", "Domain-mean rain: monthly totals, and the wettest and driest months in detail")
+    finish(fig, "07_timeseries_monthly_and_zoom.png", "Domain-mean rain: monthly totals, and the wettest and driest months in detail")
 
-    # 14 -- scoreboard
+    # 8 -- scoreboard
     rows = [("MAE_mm", "MAE (mm)", -1), ("RMSE_mm", "RMSE (mm)", -1), ("bias_mm", "Bias (mm)", 0), ("R2", "R²", 1),
             ("pearson_r", "Pearson r", 1), ("spatial_r_mean", "Spatial r (wet steps)", 1), ("temporal_r_mean", "Temporal r", 1),
             ("domain_mean_series_r", "Domain-mean series r", 1), ("FSS_1mm_9px", "FSS 1 mm, 9 px", 1), ("FSS_5mm_9px", "FSS 5 mm, 9 px", 1),
@@ -428,7 +409,7 @@ def make_plots(mlr_key):
                     color=INK if gg == max(g) else MUTED)
         ax.axhline(y - .5, color="#e6e6e6", lw=.7)
     ax.set(xlim=(-.01, 1.01), ylim=(-.6, len(rows) + .8))
-    finish(fig, "14_scoreboard.png", "Test-period scores (bold = best; ↑ higher is better, ↓ lower is better)")
+    finish(fig, "08_scoreboard.png", "Test-period scores (bold = best; ↑ higher is better, ↓ lower is better)")
     return out
 
 
