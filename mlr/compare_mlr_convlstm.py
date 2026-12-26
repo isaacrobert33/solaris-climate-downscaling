@@ -229,7 +229,7 @@ def make_plots(mlr_key):
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap, LogNorm
+    from matplotlib.colors import LinearSegmentedColormap
     sys.path.insert(0, LAB)
     import evaluate
     LAT, LON = evaluate.ref.FINE_LAT, evaluate.ref.FINE_LON
@@ -248,13 +248,10 @@ def make_plots(mlr_key):
     keys = ["obs"] + models
     L = {k: NAMES[k] for k in keys}
     F = {k: np.array(load(k)) for k in keys}
-    O = F["obs"]
     times = np.load(os.path.join(CACHE, "times.npy"))
     M = json.load(open(os.path.join(OUT, "metrics.json")))
     Z = {k: np.load(os.path.join(CACHE, f"score_{k}.npz")) for k in models}
     dm = {k: F[k].mean((1, 2), dtype="f8") for k in keys}
-    wet = dm["obs"] > 0.1
-    reg, (p50, p90, p99) = regimes(dm["obs"])
 
     def finish(fig, name, title=None):
         if title:
@@ -306,19 +303,37 @@ def make_plots(mlr_key):
             fig.colorbar(ie, ax=ax[3:], shrink=0.9, pad=0.01, label="error (mm / 6 h)")
         finish(fig, name, title)
 
-    # 1-3 -- plain maps: single events, regime averages, wet-tail climatology
-    order = np.where(wet)[0][np.argsort(dm["obs"][wet])]
-    at = lambda q: int(order[int(round(q * (len(order) - 1)))])  # noqa: E731
-    cases = [("Extreme: wettest step", at(1)), ("Extreme: 99th pct", at(.99)), ("Heavy: 95th pct", at(.95)),
-             ("Moderate: 75th pct", at(.75)), ("Low: 25th pct", at(.25))]
-    map_rows([(f"{n}\n{np.datetime_as_string(times[i], unit='h')} UTC", {k: F[k][i] for k in keys}) for n, i in cases],
-             "01_maps_single_events.png",
-             "Single 6-hour events, chosen by reanalysis domain-mean rain (percentiles of wet steps)")
-    rng = {"extreme": f"≥ {p99:.1f} mm", "heavy": f"{p90:.1f}–{p99:.1f} mm", "moderate": f"{p50:.1f}–{p90:.1f} mm",
-           "low": f"0.1–{p50:.1f} mm", "dry": "≤ 0.1 mm"}
-    map_rows([(f"{g.capitalize()} ({rng[g]})\n{int(reg[g].sum())} steps", {k: F[k][reg[g]].mean(0) for k in keys}) for g in rng]
-             + [(f"All steps\n{len(O)} steps", {k: F[k].mean(0) for k in keys})],
-             "02_maps_mean_by_rain_regime.png", "Average rain in each regime (steps grouped by reanalysis domain-mean rain)")
+    # 1 -- the lab's spatial_comparison (same events, colours and scale rules), with both models side by side
+    ref = evaluate.ref
+    gefs = ref.load_forecast_ensemble_mean(times)
+    rows = ref.pick_cases(F["obs"], times) + [(None, "test-period mean")]
+    fig, axes = plt.subplots(len(rows), 6, figsize=(25, 3.4 * len(rows)), constrained_layout=True)
+    for ax, (i, label) in zip(axes, rows):
+        pick = (lambda a: a.mean(0)) if i is None else (lambda a: a[i])
+        c, f = pick(gefs), {k: pick(F[k]) for k in keys}
+        t = f["obs"]
+        rain = dict(cmap="Blues", vmin=0, vmax=float(max(np.percentile(t, 99.5), c.max(), 0.5)))
+        ax[0].pcolormesh(ref.COARSE_LON, ref.COARSE_LAT, c, shading="nearest", **rain)
+        ax[0].set(aspect="equal")
+        ax[0].grid(False)
+        ax[0].tick_params(labelsize=7.5)
+        ax[0].set_title(f"GEFS ensemble mean (input, 8×11)\nr {ref._corr(ref.upsample(c[None])[0], t):.2f}")
+        for a, k in zip(ax[1:4], models + ["obs"]):
+            im = draw(a, f[k], **rain)
+            a.set_title(f"{L[k]}\n" + (f"mean {t.mean():.2f} mm" if k == "obs" else
+                        f"r {ref._corr(f[k], t):.2f} · MAE {np.abs(f[k] - t).mean():.2f} mm"))
+        lim = max(float(max(np.percentile(np.abs(f[k] - t), 99) for k in models)), 0.1)
+        for a, k in zip(ax[4:], models):
+            ie = draw(a, f[k] - t, cmap="BrBG", vmin=-lim, vmax=lim)
+            a.set_title(f"{L[k]} − reanalysis\nbias {(f[k] - t).mean():+.2f} mm")
+        when = "whole test period" if i is None else np.datetime_as_string(times[i], unit="h") + " UTC"
+        ax[0].set_ylabel(f"{label}\n{when}", color=INK)
+        fig.colorbar(im, ax=ax[:4], label="mm / 6 h", extend="max", shrink=0.9, pad=0.01)
+        fig.colorbar(ie, ax=ax[4:], label="error (mm / 6 h)", extend="both", shrink=0.9, pad=0.01)
+    finish(fig, "01_spatial_comparison.png", "Coarse GEFS input → MLR and U-Net ConvLSTM vs reanalysis "
+           "(green = too wet, brown = too dry)")
+
+    # 3 -- wet-tail maps
     ext = {k: np.percentile(F[k], [90, 95, 99], axis=0) for k in keys}
     map_rows([(f"{q}th percentile\nat each pixel", {k: ext[k][i] for k in keys}) for i, q in enumerate((90, 95, 99))]
              + [("Maximum\nat each pixel", {k: F[k].max(0) for k in keys})],
@@ -343,35 +358,6 @@ def make_plots(mlr_key):
     ax[3].set(xlabel="temporal r", ylabel="pixels", title="Distribution over pixels")
     ax[3].legend()
     finish(fig, "04_temporal_correlation.png", "Temporal correlation: is the timing right at each place?")
-
-    # 5 -- spatial correlation
-    rs = {k: Z[k]["rs"] for k in models}
-    fig, ax = plt.subplots(1, 3, figsize=(17, 4.4), constrained_layout=True)
-    bins = np.linspace(-.6, 1, 50)
-    for k in models:
-        ax[0].hist(rs[k][wet], bins, color=COL[k], alpha=.6, label=f"{L[k]} (mean {np.nanmean(rs[k][wet]):.3f})")
-    ax[0].set(xlabel="spatial r of one map", ylabel="wet steps", title="Distribution over wet steps")
-    ax[0].legend(loc="upper left")
-    names = ["low", "moderate", "heavy", "extreme"]
-    for j, k in enumerate(models):
-        b = ax[1].boxplot([rs[k][reg[g]][np.isfinite(rs[k][reg[g]])] for g in names], positions=np.arange(4) + (j - .5) * .36,
-                          widths=.3, whis=(5, 95), showfliers=False, patch_artist=True, medianprops=dict(color="white", lw=2))
-        for p in b["boxes"]:
-            p.set(facecolor=COL[k], edgecolor=COL[k])
-        for p in b["whiskers"] + b["caps"]:
-            p.set_color(COL[k])
-        b["boxes"][0].set_label(L[k])
-    ax[1].set_xticks(range(4), [f"{g}\n(n={int(reg[g].sum())})" for g in names])
-    ax[1].set(ylabel="spatial r", title="By rain regime (box: quartiles, whiskers: 5–95%)")
-    ax[1].legend(loc="lower right")
-    h = ax[2].hexbin(rs[mlr_key][wet], rs["convlstm"][wet], gridsize=45, mincnt=1, cmap="Greys", extent=(-.6, 1, -.6, 1),
-                     norm=LogNorm())
-    ax[2].plot([-.6, 1], [-.6, 1], color="#ec4647", lw=1)
-    win = np.nanmean((rs["convlstm"] > rs[mlr_key])[wet])
-    ax[2].set(xlabel=f"{L[mlr_key]} spatial r", ylabel=f"{L['convlstm']} spatial r", aspect="equal",
-              title=f"Same step, both models\nConvLSTM higher on {win:.0%} of wet steps")
-    fig.colorbar(h, ax=ax[2], label="wet steps")
-    finish(fig, "05_spatial_correlation.png", "Spatial correlation: is the rain pattern in the right place at each step?")
 
     # 6-9 -- time series
     day = times.astype("datetime64[D]")
@@ -418,99 +404,6 @@ def make_plots(mlr_key):
         a.set(ylabel="mm / 6 h", ylim=(0, None), xlim=(times[m][0], times[m][-1]), title=f"{lab} month at 6-hourly steps: {mth}")
         a.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
     finish(fig, "09_timeseries_monthly_and_zoom.png", "Domain-mean rain: monthly totals, and the wettest and driest months in detail")
-
-    # 10 -- distribution and conditional error
-    fig, ax = plt.subplots(1, 3, figsize=(17, 4.6), constrained_layout=True)
-    qs = np.concatenate([np.linspace(1, 99, 99), [99.5, 99.9, 99.95, 99.99]])
-    qv = {k: np.percentile(F[k], qs) for k in keys}
-    top = qv["obs"][-1] * 1.05
-    ax[0].plot([0, top], [0, top], color="#999", lw=1)
-    for k in models:
-        ax[0].plot(qv["obs"], qv[k], "-o", ms=4, lw=1.5, color=COL[k], label=L[k])
-    ax[0].set(xlabel="reanalysis quantile (mm / 6 h)", ylabel="model quantile (mm / 6 h)",
-              title="Quantile–quantile (last point: 99.99th pct)\nbelow the line = extremes too weak")
-    ax[0].legend()
-    x = np.logspace(-1, 2.2, 60)
-    for k in keys:
-        s = np.sort(F[k][::3].ravel())
-        ex = 1 - np.searchsorted(s, x) / s.size
-        ax[1].loglog(x, np.where(ex > 0, ex, np.nan), color=COL[k], lw=2, label=L[k])
-    ax[1].set(xlabel="threshold (mm / 6 h)", ylabel="fraction of pixels and steps above", title="How often each intensity is exceeded",
-              ylim=(1e-7, 1))
-    ax[1].legend()
-    labs = [b[2] for b in PIXEL_BINS]
-    for j, k in enumerate(models):
-        v = [M[k]["by"]["pixel_rain"][s.replace("\n", " ")]["bias"] for s in labs]
-        b = ax[2].bar(np.arange(6) + (j - .5) * .4, v, .37, color=COL[k], label=L[k])
-        ax[2].bar_label(b, fmt="%+.1f", fontsize=7.5, padding=2)
-    ax[2].axhline(0, color="#999", lw=1)
-    ax[2].set_xticks(range(6), labs, fontsize=8)
-    ax[2].set(ylabel="mean error (mm / 6 h)", title="Bias by true rain at the pixel")
-    ax[2].legend(loc="lower left")
-    ax[2].margins(y=.12)
-    finish(fig, "10_extremes_distribution.png", "Extremes: do the models produce enough heavy rain?")
-
-    # 11 -- event detection
-    fig, ax = plt.subplots(1, 5, figsize=(20, 4), constrained_layout=True)
-    x = np.arange(len(THRESHOLDS))
-    for a, (m, t) in zip(ax, (("POD", "Hit rate (POD)\nhigher is better"), ("FAR", "False-alarm ratio\nlower is better"),
-                              ("CSI", "Critical success index\nhigher is better"), ("freq_bias", "Frequency bias\n1 = right number of events"))):
-        for k in models:
-            a.plot(x, [M[k]["overall"][f"{m}_{t_:g}mm"] for t_ in THRESHOLDS], "-o", ms=7, lw=2, color=COL[k], label=L[k])
-        a.set_xticks(x, [f"{t_:g}" for t_ in THRESHOLDS])
-        a.set(xlabel="threshold (mm / 6 h)", title=t, ylim=(0, None if m == "freq_bias" else 1))
-    ax[3].axhline(1, color="#999", lw=1)
-    ax[0].legend()
-    for t_, ls in ((1, "-"), (5, "--"), (10, ":")):
-        for k in models:
-            ax[4].plot(range(4), [M[k]["overall"][f"FSS_{t_}mm_{w}px"] for w in (1, 3, 9, 25)], ls, marker="o", ms=5, lw=2, color=COL[k])
-        ax[4].plot([], [], ls, color=MUTED, label=f"≥ {t_} mm")
-    ax[4].set_xticks(range(4), ["1", "3", "9", "25"])
-    ax[4].set(xlabel="window (pixels, ~2 km each)", ylim=(0, 1), title="Fractions skill score\nhigher is better")
-    ax[4].legend(loc="lower right")
-    finish(fig, "11_event_detection.png", "Detecting rain above a threshold")
-
-    # 12 -- by regime, hour, season
-    fig, ax = plt.subplots(3, 3, figsize=(17, 10.5), constrained_layout=True)
-    pretty = {"NE_monsoon_NDJFM": "NE monsoon\nNov–Mar", "inter_monsoon_AM": "Inter\nApr–May",
-              "SW_monsoon_JJAS": "SW monsoon\nJun–Sep", "inter_monsoon_O": "Inter\nOct"}
-    for c, (kind, t) in enumerate((("regime", "Rain regime"), ("hour_utc", "Time of day"), ("season", "Season"))):
-        gs = list(M["convlstm"]["by"][kind])
-        tick = [pretty.get(g, f"{g} UTC\n{(int(g) + 8) % 24:02d} local" if g.isdigit() else g) for g in gs]
-        for r, (m, yl) in enumerate((("MAE", "MAE (mm / 6 h)"), ("bias", "bias (mm / 6 h)"), ("spatial_r", "mean spatial r"))):
-            a = ax[r, c]
-            for j, k in enumerate(models):
-                b = a.bar(np.arange(len(gs)) + (j - .5) * .4, [M[k]["by"][kind][g][m] for g in gs], .37, color=COL[k], label=L[k])
-                a.bar_label(b, fmt="%.2f", fontsize=7.5, padding=2)
-            a.axhline(0, color="#999", lw=1)
-            a.margins(y=.12)
-            a.set_xticks(range(len(gs)), tick)
-            a.set(ylabel=yl, title=t if r == 0 else "")
-    ax[0, 0].legend(loc="upper left")
-    finish(fig, "12_by_regime_hour_season.png", "Where the errors come from")
-
-    # 13 -- density scatter and rain classes
-    fig, ax = plt.subplots(1, 4, figsize=(20, 4.7), constrained_layout=True)
-    e = np.logspace(-1, np.log10(200), 90)
-    for a, k in zip(ax, models):
-        H = np.histogram2d(O[::2].ravel(), F[k][::2].ravel(), [e, e])[0].T
-        im = a.pcolormesh(e, e, np.where(H > 0, H, np.nan), cmap=RAIN, norm=LogNorm(1, 1e5), rasterized=True)
-        a.plot(e, e, color="#ec4647", lw=1)
-        a.set(xscale="log", yscale="log", aspect="equal", xlabel="reanalysis (mm / 6 h)", ylabel=f"{L[k]} (mm / 6 h)",
-              title=f"{L[k]}: r {M[k]['overall']['pearson_r']:.3f}, RMSE {M[k]['overall']['RMSE_mm']:.2f}")
-    fig.colorbar(im, ax=ax[:2], label="pixel-steps", shrink=.85)
-    for a, k in zip(ax[2:], models):
-        cm = Z[k]["cm"] / Z[k]["cm"].sum(1, keepdims=True)
-        a.imshow(cm, cmap=RAIN, vmin=0, vmax=1)
-        for i in range(4):
-            for j in range(4):
-                a.text(j, i, f"{cm[i, j]:.2f}", ha="center", va="center", color="white" if cm[i, j] > .5 else INK)
-        cl = ["very light", "light", "moderate", "heavy"]
-        a.set_xticks(range(4), cl)
-        a.set_yticks(range(4), cl)
-        a.grid(False)
-        a.set(xlabel="predicted class", ylabel="true class", title=f"{L[k]}: rain classes (8×11 grid)\neach row sums to 1")
-    finish(fig, "13_scatter_and_classes.png", "Pixel-by-pixel agreement and rain classes")
 
     # 14 -- scoreboard
     rows = [("MAE_mm", "MAE (mm)", -1), ("RMSE_mm", "RMSE (mm)", -1), ("bias_mm", "Bias (mm)", 0), ("R2", "R²", 1),
