@@ -4,3 +4,5 @@ __pycache__/*
 __pycache__
 
 .DS_Store
+downscaling_lab/tune/
+downscaling_lab/tune/*

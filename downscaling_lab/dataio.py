@@ -156,6 +156,7 @@ def predict(model, X, temporal, time_window, batch_size=32, sequence_output=Fals
     if sequence_output:
         half = time_window // 2
         rain_sum, rain_cnt = None, np.zeros(n, np.float32)
+
     for start in range(0, n, batch_size):
         idx = np.arange(start, min(start + batch_size, n))
         pred = model.predict_on_batch(make_inputs(X, idx, temporal, time_window,
@@ -177,6 +178,7 @@ def predict(model, X, temporal, time_window, batch_size=32, sequence_output=Fals
                     raise ValueError(f"temporal_agg must be 'center' or 'mean', got {temporal_agg!r}")
             else:
                 out.setdefault(k, []).append(v)
+                
     out = {k: np.concatenate(v) for k, v in out.items()}
     if sequence_output and temporal_agg == "mean":
         out["rain"] = rain_sum / rain_cnt[:, None, None, None]

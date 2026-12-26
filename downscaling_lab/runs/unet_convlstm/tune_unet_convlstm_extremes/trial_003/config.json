@@ -1,0 +1,72 @@
+{
+  "arch": "unet_convlstm",
+  "description": "U-Net at 96x132 with per-step 2D convs and a ConvLSTM temporal core at the 8x11 bottleneck (bi or forward/causal), sequence-to-sequence",
+  "temporal": true,
+  "sequence_output": true,
+  "calendar_inputs": false,
+  "hparams": {
+    "time_window": 5,
+    "base_filters": 8,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "ks": 3,
+    "lstm_filters": 32,
+    "lstm_layers": 2,
+    "lstm_ks": 3,
+    "direction": "bi",
+    "skip_lstm": [
+      2
+    ],
+    "dropout": 0.06092275383467414,
+    "recurrent_dropout": 0.05175599632000338,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": false
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 733439,
+  "training": {
+    "epochs": 6,
+    "batch_size": 32,
+    "lr": 0.0002525447801381956,
+    "lr_patience": 0,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "fss_weight": 0.17052412368729153,
+    "fss_cutoff": 0.3727680575448478,
+    "fss_mask": 9,
+    "heavy_weight": 6.467178784931689,
+    "class_loss_weight": 0.01,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": 4000,
+    "limit_val": null,
+    "train_eval": 0
+  },
+  "n_train": 4000,
+  "n_val": 4381,
+  "device": "/CPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a8a2109",
+  "created": "2026-12-23T15:05:36",
+  "command": "python downscaling_lab/tune.py --arch unet_convlstm --n-trials 20",
+  "epochs_completed": 6,
+  "best_val_loss": 0.22979168593883514,
+  "best_epoch": 6,
+  "final_learning_rate": 0.0002525447926018387,
+  "train_minutes": 51.1
+}

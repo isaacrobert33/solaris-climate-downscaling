@@ -245,7 +245,9 @@ def main():
 
     config = json.load(open(os.path.join(args.run, "config.json")))
     spec = architectures.get(config["arch"])
-    device = select_device(args.device, spec.temporal)   # before the model is loaded
+    # the run's own record: an architecture may have changed since (cnn_dense took one step, now a window)
+    temporal = bool(config.get("temporal", spec.temporal))
+    device = select_device(args.device, temporal)        # before the model is loaded
     time_window = int(config["hparams"].get("time_window", 1))
     seq = bool(config.get("sequence_output", False))
     out_dir = os.path.join(args.run, "eval" + ("" if args.checkpoint == "best" else "_last")
@@ -275,7 +277,7 @@ def main():
     with tf.device(device):
         model = keras.models.load_model(os.path.join(args.run, f"{args.checkpoint}.keras"), compile=False)
         cal = dataio.calendar_features(times) if dataio.uses_calendar(model) else None
-        pred = dataio.predict(model, X, spec.temporal, time_window, args.batch_size,
+        pred = dataio.predict(model, X, temporal, time_window, args.batch_size,
                               sequence_output=seq, temporal_agg=args.temporal_agg, cal=cal)
     p_scaled = pred["rain"][..., 0]
     n_over = int((p_scaled > 1.0).sum())

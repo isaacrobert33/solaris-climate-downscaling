@@ -24,6 +24,8 @@ unet3d_seq  (sequence-to-sequence, the main model) -- time is kept from input to
 
 unet3d_coarse  (sequence-to-one) -- same trunk, then a Conv3D with kernel (T,1,1) collapses time to
     the centre step: (5,32,44,16) -> (32,44,16), followed by bilinear x3 and two 3x3 Conv2D refiners.
+    upsample="bilinear" (or "nearest") replaces the decoder's Conv3DTranspose with resize-convolution,
+    which avoids checkerboard artifacts; the default "transpose" reproduces the earlier runs.
 
 unet3d  (sequence-to-one at full resolution) -- like unet3d_coarse but the trunk runs on 96x132
     (work_factor 12); ~10x slower on CPU.
@@ -58,8 +60,9 @@ def _work_grid(input_shape, output_hw, depth, work_factor):
     return wh, ww
 
 
-def _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout):
-    """Input -> bilinear resize -> encoder -> bottleneck -> decoder. Returns (input, dec0 features)."""
+def _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout, upsample="transpose"):
+    """Input -> bilinear resize -> encoder -> bottleneck -> decoder. Returns (input, dec0 features).
+    upsample: how the decoder goes up a level, "transpose" | "nearest" | "bilinear" (see _upsample)."""
     inp = keras.Input(shape=input_shape, name="x")
     x = layers.TimeDistributed(layers.Resizing(wh, ww, interpolation="bilinear"), name="bilinear_resize")(inp)
 
@@ -72,7 +75,7 @@ def _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout):
     x = _conv_block(x, base_filters * 2 ** depth, dropout, "bottleneck")
 
     for level in reversed(range(depth)):
-        x = layers.Conv3DTranspose(base_filters * 2 ** level, (1, 2, 2), strides=(1, 2, 2), name=f"up{level}")(x)
+        x = _upsample(x, base_filters * 2 ** level, 2, 3, upsample, "zero", f"up{level}")
         x = layers.Concatenate(name=f"skip{level}")([x, skips[level]])
         x = _conv_block(x, base_filters * 2 ** level, 0.0, f"dec{level}")
     return inp, x
@@ -98,11 +101,12 @@ def _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout):
 
 # --------------------------------------------------------------------------- sequence-to-one
 
-def _build_seq_to_one(input_shape, output_hw, base_filters, depth, dropout, work_factor, refine_filters, name):
+def _build_seq_to_one(input_shape, output_hw, base_filters, depth, dropout, work_factor, refine_filters, name,
+                      upsample="transpose"):
     T = input_shape[0]
     H, W = output_hw
     wh, ww = _work_grid(input_shape, output_hw, depth, work_factor)
-    inp, x = _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout)
+    inp, x = _unet_trunk(input_shape, wh, ww, base_filters, depth, dropout, upsample)
 
     x = layers.Conv3D(base_filters, (T, 1, 1), padding="valid", activation="relu", name="collapse_time")(x)
     x = layers.Reshape((wh, ww, base_filters), name="drop_time_axis")(x)
@@ -123,11 +127,13 @@ def build(input_shape, output_hw, n_classes, time_window, base_filters, depth, d
 
 
 @register("unet3d_coarse", temporal=True,
-          defaults=dict(time_window=5, base_filters=16, depth=2, dropout=0.0, work_factor=4, refine_filters=16),
+          defaults=dict(time_window=5, base_filters=16, depth=2, dropout=0.0, work_factor=4, refine_filters=16,
+                        upsample="transpose"),
           description="3D U-Net, sequence-to-one (centre step), trunk on 32x44, then bilinear + 2D-conv to 96x132")
-def build_coarse(input_shape, output_hw, n_classes, time_window, base_filters, depth, dropout, work_factor, refine_filters):
+def build_coarse(input_shape, output_hw, n_classes, time_window, base_filters, depth, dropout, work_factor, refine_filters,
+                 upsample="transpose"):
     return _build_seq_to_one(input_shape, output_hw, base_filters, depth, dropout, work_factor, refine_filters,
-                             "unet3d_coarse")
+                             "unet3d_coarse", upsample)
 
 
 # =========================================================================== target-resolution U-Net

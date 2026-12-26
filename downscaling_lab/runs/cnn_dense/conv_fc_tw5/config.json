@@ -1,0 +1,64 @@
+{
+  "arch": "cnn_dense",
+  "description": "Non-U-Net CNN: convs shrink the native 8x11 grid -> flatten per step (time kept) -> fully connected net over the time series -> one dense output per 96x132 grid point",
+  "temporal": true,
+  "sequence_output": false,
+  "calendar_inputs": false,
+  "hparams": {
+    "time_window": 5,
+    "filters": [
+      32,
+      64,
+      128
+    ],
+    "n_convs": 2,
+    "kt": 1,
+    "ks": 3,
+    "hidden": [
+      512,
+      256
+    ],
+    "dropout": 0.2
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 5645856,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lr_patience": 0,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "fss_weight": 0.1,
+    "fss_cutoff": 0.5,
+    "fss_mask": 3,
+    "heavy_weight": 0.0,
+    "class_loss_weight": 0.01,
+    "patience": 5,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": -1
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "device": "/CPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a8a2109",
+  "created": "2026-12-24T10:31:11",
+  "command": "python downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --name conv_fc_tw5 --verbose 2",
+  "train_eval_steps": 4384,
+  "epochs_completed": 14,
+  "best_val_loss": 0.0917915403842926,
+  "best_epoch": 9,
+  "final_learning_rate": 9.999999747378752e-05,
+  "train_minutes": 7.2
+}

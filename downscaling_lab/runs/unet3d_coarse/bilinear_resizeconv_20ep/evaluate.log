@@ -1,0 +1,56 @@
+TensorFlow GPU(s): /physical_device:GPU:0
+Temporal (3D) architecture: running on the CPU, which is faster than Metal's Conv3D. Pass --device gpu to override.
+TensorFlow 2.18.0; selected device: /CPU:0
+
+=== unet3d_coarse / bilinear_resizeconv_20ep (best) on 4381 test steps ===
+downscaling (mm/6h)              model  bilinear
+RMSE_mm                          2.602     2.995
+MAE_mm                           1.160     1.531
+bias_mm                         -0.067     0.130
+pearson_r                        0.786     0.698
+FSS_1mm_1px                      0.777     0.720
+FSS_1mm_3px                      0.791     0.732
+FSS_1mm_9px                      0.816     0.753
+FSS_1mm_25px                     0.859     0.794
+FSS_5mm_1px                      0.668     0.559
+FSS_5mm_3px                      0.689     0.575
+FSS_5mm_9px                      0.724     0.607
+FSS_5mm_25px                     0.786     0.670
+FSS_10mm_1px                     0.583     0.419
+FSS_10mm_3px                     0.608     0.436
+FSS_10mm_9px                     0.651     0.470
+FSS_10mm_25px                    0.729     0.543
+spatial_r_mean                   0.699     0.622
+temporal_r_mean                  0.785     0.689
+
+classes from rain (8x11)         model  always-0  ens-mean
+accuracy                         0.661     0.547     0.543
+balanced_accuracy                0.600     0.250     0.515
+macro_f1                         0.602     0.177     0.499
+heavy_POD                        0.459     0.000     0.317
+heavy_FAR                        0.358     0.000     0.475
+heavy_CSI                        0.366     0.000     0.247
+
+correlation                      model  bilinear
+spatial_r_mean                   0.699     0.622
+spatial_r_median                 0.776     0.689
+spatial_r_mean_all_steps         0.663     0.598
+temporal_r_mean                  0.785     0.689
+temporal_r_min                   0.646     0.546
+temporal_r_p10                   0.729     0.611
+domain_mean_series_r             0.903     0.819
+
+by time (mm/6h)                  n   truth   model    bias     MAE   b.MAE       r
+00 UTC (08 LT)                1095   2.138   2.299   0.161   1.497   2.023   0.738
+06 UTC (14 LT)                1095   2.482   2.409  -0.073   0.866   1.297   0.920
+12 UTC (20 LT)                1095   1.717   1.671  -0.046   1.072   1.359   0.759
+18 UTC (02 LT)                1096   1.499   1.188  -0.311   1.203   1.445   0.658
+NE_monsoon_NDJFM              1813   2.405   2.352  -0.054   1.317   1.680   0.807
+inter_monsoon_AM               732   2.074   1.902  -0.172   1.282   1.727   0.734
+SW_monsoon_JJAS               1464   1.297   1.271  -0.026   0.875   1.208   0.733
+inter_monsoon_O                372   2.163   2.073  -0.090   1.273   1.691   0.762
+
+scaled predictions above 1.0: 0 (max 0.975); capped at 1.0
+
+mean rain mm/6h  truth 1.959 | model 1.892 | baseline 2.089
+saved to downscaling_lab/runs/unet3d_coarse/bilinear_resizeconv_20ep/eval

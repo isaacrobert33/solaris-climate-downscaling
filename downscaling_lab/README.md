@@ -18,10 +18,11 @@ downscaling_lab/
                                             step; defaults = the bilinear_reflect_res run;
                                             calendar=false rebuilds unet3d_hr exactly
     srresnet_multitask.py   the repo's original model/Network.py, as the reference
-    unet_convlstm.py        unet_convlstm: U-Net at 96x132 with per-step 2D convs and a ConvLSTM temporal core at
-                                            the 8x11 bottleneck; bidirectional or forward (causal, past-only)
-    cnn_dense.py            cnn_dense: simple CNN on the native 8x11 grid + a dense layer with one output
-                                            per 96x132 grid point (DeepESD-style, no interpolation)
+    unet_convlstm.py        unet_convlstm: U-Net at 96x132 whose 3x3x3 encoder convs feed a ConvLSTM temporal
+                                            core at the 8x11 bottleneck; bidirectional or forward (causal)
+    cnn_dense.py            cnn_dense: non-U-Net CNN, no interpolation: convs shrink the 8x11 grid, flatten per
+                                            step, fully connected net over the time window, one dense
+                                            output per 96x132 grid point
   dataio.py                 loads splits, builds time windows, batches, prediction
   losses.py                 MAE + FSS rain loss, weighted cross-entropy for class heads
   train.py                  train any architecture  -> runs/<arch>/<run>/
@@ -59,6 +60,8 @@ To change hyper-parameters without editing code, use `--hp`:
 | `upsample` | `transpose` (default), `nearest`, `bilinear` | decoder up-sampling: transposed conv (checkerboard-prone) or resize + Conv 1×3×3-BN-ReLU |
 | `pad` | `zero` (default), `reflect` | what convs see beyond the domain edge: zeros (edge frame) or a mirror image |
 | `residual` | `false` (default), `true` | add a linear 1×1×1 map of the bilinear input; the U-Net head starts at zero |
+
+`unet3d_coarse` accepts the same `upsample` option (`--hp upsample=bilinear`), also defaulting to `transpose`.
 
 Evaluation caps the scaled prediction at 1.0 (the wettest training value) before converting to mm; `--no-clip` turns that off.
 
@@ -136,38 +139,51 @@ Compare `cal_concat` with `control` (same network, no calendar) to see what the 
 
 ## The dense-output CNN (`cnn_dense`)
 
-`cnn_dense` is the standard "simple CNN" baseline of statistical downscaling (Baño-Medina et al. 2020; DeepESD 2022). It does not interpolate the input and has no U-Net. Three Conv2D-ReLU layers (50, 25 and 10 filters, 3×3) work on the native 8×11 GEFS grid. The features are then flattened, and a Dense layer predicts all 96×132 = 12,672 target points at once. Each target point is one output neuron with its own weights, so there is no loop over grid points.
+`cnn_dense` has no U-Net and does not interpolate the input. It takes a window of `time_window` steps (default 5) on the native 8×11 GEFS grid and works in four steps:
 
-Per-point weights let the model learn local effects such as orography and coastlines. The cost is that the model only works for this exact grid and domain, and its output is not translation-equivariant. Almost all of its ~11.2 M parameters are in that output layer. `--hp bottleneck=256` inserts a low-rank Dense layer that brings it to ~3.5 M, and `--hp dropout=0.2` adds dropout before the head. The model is trained with the shared MAE + FSS loss, not DeepESD's Bernoulli-gamma loss for precipitation.
+1. **Spatial feature extraction.** Per stage there are two Conv-BN-ReLU units, then a 2×2 max-pool. With filters 32, 64 and 128 the grid goes 8×11 → 4×6 → 2×3 while the channels grow. Each feature therefore summarises a wide area before anything is flattened.
+2. **Flatten, keeping time.** Each step becomes a vector: (T, 2·3·128) = (5, 768).
+3. **Temporal processing.** A fully connected network (`hidden` = 512, 256, with dropout 0.2) reads the whole time series.
+4. **Per-point prediction.** A Dense layer with one output neuron per target grid point predicts all 96×132 = 12,672 points. This is the loop over grid points: the same summary is read out at every point by that point's own weights, computed in one pass.
+
+`kt=1` (default) keeps step 1 purely spatial, so only the fully connected network mixes time; `--hp kt=3` also mixes neighbouring steps in the convolutions. The model has ~5.6 M parameters, 3.3 M of them in the per-point layer. Per-point weights let it learn local effects such as orography and coastlines, but it only works for this exact grid and domain. The head follows DeepESD (Baño-Medina et al. 2020, 2022), trained with the shared MAE + FSS loss.
+
+The first version (runs `deepesd`, `deepesd_120epch`) flattened a full 8×11×10 map of one step right after three unpooled convolutions. Those runs still evaluate: `evaluate.py` takes `temporal` from the run's `config.json`.
 
 ```bash
-$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --name deepesd
-$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --hp bottleneck=256 --name deepesd_bn256
+$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --name conv_fc_tw5
+$PY downscaling_lab/train.py --arch cnn_dense --epochs 20 --patience 5 --hp kt=3 --name conv3d_fc_tw5
 ```
 
 ## The ConvLSTM U-Net (`unet_convlstm`)
 
-In `unet3d_hr`, time is mixed by 3×3×3 kernels, so one layer sees only ±1 step, and the window comes in
-only through depth. `unet_convlstm` splits the work. Every convolution has a time kernel of 1, so the encoder
-and decoder work on each step on its own at 96×132. All mixing across time happens in ConvLSTM layers at the
-8×11 bottleneck (the native GEFS grid), whose recurrent state runs through the whole window. The ConvLSTM
-output is added back through a zero-initialised 1×1×1 conv, so training starts from a per-step 2D U-Net and
-the temporal core grows in. The residual bilinear head, reflect padding and bilinear up-sampling are the same
+`unet_convlstm` combines 3D convolution with a ConvLSTM. The encoder and bottleneck extract spatio-temporal
+features with true 3×3×3 kernels (`kt=3`), so every level already sees how rain moves between neighbouring
+steps. The resulting time series of 8×11 feature maps (the native GEFS grid) goes through ConvLSTM layers,
+whose recurrent state runs through the whole window. The ConvLSTM output is added back through a
+zero-initialised 1×1×1 conv, so training starts from the 3D-conv U-Net and the temporal core grows in.
+
+The first version (run `bi`) used 1×3×3 kernels everywhere. Every convolution was then a per-step 2D
+operation, and the only temporal path was the one ConvLSTM at 8×11, so fine-scale features reached the decoder
+through skips with no temporal information. `--hp kt=1` rebuilds that version exactly. The residual bilinear head, reflect padding and bilinear up-sampling are the same
 as in the best `unet3d_hr` run. It is sequence-to-sequence, so evaluation works unchanged.
 
 | `--hp` | default | effect |
 |---|---|---|
+| `kt` | `3` | time size of the encoder and bottleneck kernels: `3` = true 3×3×3, `1` = per step (the first version) |
+| `dec_kt` | `1` | time size of the decoder kernels; `3` roughly doubles training time (the decoder works at 96×132) |
 | `direction` | `bi` | `bi`: forward + backward ConvLSTM, each step sees the whole window. `forward`: causal, step t is predicted from t−12h … t only (with the default `--temporal-agg center`), the past-only model for real-time use |
-| `lstm_layers` | `1` | stacked ConvLSTM layers; `0` removes the temporal core (a per-step 2D U-Net, the control) |
+| `lstm_layers` | `1` | stacked ConvLSTM layers; `0` removes the temporal core (the same U-Net without the ConvLSTM, the control) |
 | `lstm_filters`, `lstm_ks` | `32`, `3` | ConvLSTM width (per direction) and kernel |
 | `skip_lstm` | `[]` | encoder levels whose skips also get a ConvLSTM, e.g. `[2]` (24×33); level 0 (96×132) is slow |
 | `calendar` | `false` | feed time of day / day of year to the ConvLSTM, as in `unet3d_hr_calendar` |
 
-Defaults: ~0.36 M parameters, about the same as `unet3d_hr` (0.357 M). On the 512-sample smoke test (CPU, batch
-32) one epoch took 46 s, against 81 s for `unet3d_hr` with the same options.
+Defaults: ~0.51 M parameters (`kt=1`: 0.36 M, about the same as `unet3d_hr`). On the CPU, a full epoch of the
+first version (`kt=1`) took ~25 min; `kt=3` is ~1.4× slower per batch in short tests, and `unet3d_hr` (`kt=3` everywhere) ~53 min.
 
 ```bash
-$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --name bi
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --patience 5 --name bi_kt3
+$PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp kt=1 --name bi                # first version
 $PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp lstm_layers=0 --name no_time
 $PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp direction=forward --name causal
 $PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp direction=forward time_window=9 --name causal_tw9

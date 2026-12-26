@@ -63,5 +63,10 @@
   "tensorflow": "2.18.0",
   "git_commit": "fcc473c",
   "created": "2026-12-23T14:14:57",
-  "command": "python downscaling_lab/tune.py --arch unet_convlstm --n-trials 20"
+  "command": "python downscaling_lab/tune.py --arch unet_convlstm --n-trials 20",
+  "epochs_completed": 6,
+  "best_val_loss": 0.422097384929657,
+  "best_epoch": 6,
+  "final_learning_rate": 5.707213131245226e-05,
+  "train_minutes": 50.6
 }

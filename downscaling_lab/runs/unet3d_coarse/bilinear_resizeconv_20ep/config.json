@@ -1,0 +1,57 @@
+{
+  "arch": "unet3d_coarse",
+  "description": "3D U-Net, sequence-to-one (centre step), trunk on 32x44, then bilinear + 2D-conv to 96x132",
+  "temporal": true,
+  "sequence_output": false,
+  "calendar_inputs": false,
+  "hparams": {
+    "time_window": 5,
+    "base_filters": 16,
+    "depth": 2,
+    "dropout": 0.0,
+    "work_factor": 4,
+    "refine_filters": 16,
+    "upsample": "bilinear"
+  },
+  "input_shape": [
+    5,
+    8,
+    11,
+    13
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 354033,
+  "training": {
+    "epochs": 20,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lr_patience": 0,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "fss_weight": 0.1,
+    "fss_cutoff": 0.5,
+    "fss_mask": 3,
+    "heavy_weight": 0.0,
+    "class_loss_weight": 0.01,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": -1
+  },
+  "n_train": 20457,
+  "n_val": 4381,
+  "device": "/CPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "a8a2109",
+  "created": "2026-12-24T00:41:45",
+  "command": "python downscaling_lab/train.py --arch unet3d_coarse --epochs 20 --patience 0 --verbose 2 --name bilinear_resizeconv_20ep --hp upsample=bilinear",
+  "train_eval_steps": 4384,
+  "epochs_completed": 20,
+  "best_val_loss": 0.07255679368972778,
+  "best_epoch": 15,
+  "final_learning_rate": 9.999999747378752e-05,
+  "train_minutes": 194.5
+}
