@@ -1,5 +1,6 @@
 postprocessed_data/
 *.npy
+*.npz
 __pycache__/*
 __pycache__
 
