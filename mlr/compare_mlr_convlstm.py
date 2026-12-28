@@ -140,6 +140,14 @@ def regimes(dm):
             "heavy": (dm >= p90) & (dm < p99), "extreme": dm >= p99}, (p50, p90, p99)
 
 
+SCOREBOARD = [("MAE_mm", "MAE (mm)", -1), ("RMSE_mm", "RMSE (mm)", -1), ("bias_mm", "Bias (mm)", 0), ("R2", "R²", 1),
+              ("pearson_r", "Pearson r", 1), ("spatial_r_mean", "Spatial r (wet steps)", 1), ("temporal_r_mean", "Temporal r", 1),
+              ("domain_mean_series_r", "Domain-mean series r", 1), ("FSS_1mm_9px", "FSS 1 mm, 9 px", 1), ("FSS_5mm_9px", "FSS 5 mm, 9 px", 1),
+              ("FSS_10mm_9px", "FSS 10 mm, 9 px", 1), ("CSI_10mm", "CSI ≥ 10 mm", 1), ("CSI_25mm", "CSI ≥ 25 mm", 1), ("CSI_50mm", "CSI ≥ 50 mm", 1),
+              ("class_accuracy", "Class accuracy", 1), ("class_balanced_accuracy", "Balanced accuracy", 1), ("class_macro_f1", "Macro F1", 1),
+              ("class_heavy_POD", "Heavy-class POD", 1), ("class_heavy_FAR", "Heavy-class FAR", -1), ("class_heavy_CSI", "Heavy-class CSI", 1)]
+
+
 def score(name):
     """All scores of one field, using the lab's own metric functions."""
     sys.path.insert(0, LAB)
@@ -224,7 +232,8 @@ def all_metrics():
 
 # ------------------------------------------------------------------------------------- figures
 
-def make_plots(mlr_key):
+def make_plots(mlr_key, dl="convlstm", out=None, metrics=None):
+    """The eight figures for the MLR against one neural network `dl` (a key of NAMES with cached fields)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
@@ -234,7 +243,7 @@ def make_plots(mlr_key):
     import evaluate
     LAT, LON = evaluate.ref.FINE_LAT, evaluate.ref.FINE_LON
     INK, MUTED = "#191919", "#666666"
-    COL = {"obs": INK, mlr_key: "#eb6834", "convlstm": "#2a78d6"}
+    COL = {"obs": INK, mlr_key: "#eb6834", dl: "#2a78d6"}
     plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
                          "grid.color": "#e6e6e6", "grid.linewidth": 0.7, "axes.axisbelow": True, "axes.edgecolor": "#999",
                          "axes.titlesize": 10.5, "axes.titlelocation": "left", "legend.frameon": False,
@@ -242,14 +251,14 @@ def make_plots(mlr_key):
     RAIN = LinearSegmentedColormap.from_list("rain", ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1757ac", "#08264f"])
     DIFF = LinearSegmentedColormap.from_list("diff", ["#8f1d1e", "#ec4647", "#f0f0f0", "#338ced", "#0e3d7e"])
 
-    out = os.path.join(OUT, "corrected" if mlr_key == "mlr" else "as_saved")
+    out = out or os.path.join(OUT, "corrected" if mlr_key == "mlr" else "as_saved")
     os.makedirs(out, exist_ok=True)
-    models = [mlr_key, "convlstm"]
+    models = [mlr_key, dl]
     keys = ["obs"] + models
     L = {k: NAMES[k] for k in keys}
     F = {k: np.array(load(k)) for k in keys}
     times = np.load(os.path.join(CACHE, "times.npy"))
-    M = json.load(open(os.path.join(OUT, "metrics.json")))
+    M = json.load(open(metrics or os.path.join(OUT, "metrics.json")))
     Z = {k: np.load(os.path.join(CACHE, f"score_{k}.npz")) for k in models}
     dm = {k: F[k].mean((1, 2), dtype="f8") for k in keys}
 
@@ -316,7 +325,7 @@ def make_plots(mlr_key):
         ax[0].set_ylabel(f"{label}\n{when}", color=INK)
         fig.colorbar(im, ax=ax[:4], label="mm / 6 h", extend="max", shrink=0.9, pad=0.01)
         fig.colorbar(ie, ax=ax[4:], label="error (mm / 6 h)", extend="both", shrink=0.9, pad=0.01)
-    finish(fig, "01_spatial_comparison.png", "Coarse GEFS input → MLR and U-Net ConvLSTM vs reanalysis "
+    finish(fig, "01_spatial_comparison.png", "Coarse GEFS input → " + " and ".join(L[k] for k in models) + " vs reanalysis "
            "(green = too wet, brown = too dry)")
 
     # 2 -- wet-tail maps
@@ -333,10 +342,10 @@ def make_plots(mlr_key):
         im = draw(a, rt[k], cmap=RAIN, vmin=lo, vmax=1)
         a.set_title(f"{L[k]} vs reanalysis\nmean r {np.nanmean(rt[k]):.3f}")
     fig.colorbar(im, ax=ax[:2], label="temporal Pearson r", shrink=.85, pad=.01)
-    d = rt["convlstm"] - rt[mlr_key]
+    d = rt[dl] - rt[mlr_key]
     lim = np.abs(d).max()
     im = draw(ax[2], d, cmap=DIFF, vmin=-lim, vmax=lim)
-    ax[2].set_title(f"{L['convlstm']} − {L[mlr_key]}\nConvLSTM better at {(d > 0).mean():.1%} of pixels")
+    ax[2].set_title(f"{L[dl]} − {L[mlr_key]}\n{L[dl]} better at {(d > 0).mean():.1%} of pixels")
     fig.colorbar(im, ax=ax[2], label="Δr", shrink=.85, pad=.01)
     finish(fig, "03_temporal_correlation.png", "Temporal correlation: is the timing right at each place?")
 
@@ -365,7 +374,7 @@ def make_plots(mlr_key):
         finish(fig, name, title)
 
     series([mlr_key], "04_timeseries_mlr_vs_reanalysis.png", f"{L[mlr_key]} vs reanalysis: daily domain-mean rain")
-    series(["convlstm"], "05_timeseries_convlstm_vs_reanalysis.png", "U-Net ConvLSTM vs reanalysis: daily domain-mean rain")
+    series([dl], f"05_timeseries_{dl}_vs_reanalysis.png", f"{L[dl]} vs reanalysis: daily domain-mean rain")
     series(models, "06_timeseries_both_vs_reanalysis.png", "Both models vs reanalysis: daily domain-mean rain")
 
     month = times.astype("datetime64[M]")
@@ -387,12 +396,7 @@ def make_plots(mlr_key):
     finish(fig, "07_timeseries_monthly_and_zoom.png", "Domain-mean rain: monthly totals, and the wettest and driest months in detail")
 
     # 8 -- scoreboard
-    rows = [("MAE_mm", "MAE (mm)", -1), ("RMSE_mm", "RMSE (mm)", -1), ("bias_mm", "Bias (mm)", 0), ("R2", "R²", 1),
-            ("pearson_r", "Pearson r", 1), ("spatial_r_mean", "Spatial r (wet steps)", 1), ("temporal_r_mean", "Temporal r", 1),
-            ("domain_mean_series_r", "Domain-mean series r", 1), ("FSS_1mm_9px", "FSS 1 mm, 9 px", 1), ("FSS_5mm_9px", "FSS 5 mm, 9 px", 1),
-            ("FSS_10mm_9px", "FSS 10 mm, 9 px", 1), ("CSI_10mm", "CSI ≥ 10 mm", 1), ("CSI_25mm", "CSI ≥ 25 mm", 1), ("CSI_50mm", "CSI ≥ 50 mm", 1),
-            ("class_accuracy", "Class accuracy", 1), ("class_balanced_accuracy", "Balanced accuracy", 1), ("class_macro_f1", "Macro F1", 1),
-            ("class_heavy_POD", "Heavy-class POD", 1), ("class_heavy_FAR", "Heavy-class FAR", -1), ("class_heavy_CSI", "Heavy-class CSI", 1)]
+    rows = SCOREBOARD
     fig, ax = plt.subplots(figsize=(10, 7.6))
     ax.axis("off")
     cols = models + ["bilinear"]
