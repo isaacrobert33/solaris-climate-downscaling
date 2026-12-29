@@ -1,6 +1,6 @@
 
 		begin
-      f = addfile("/Users/macbook/code-intensive/srganMedium/mlr/MLR_test_evaluation/MLR_test_evaluation.nc","r")
+      f = addfile("/Users/macbook/code-intensive/srganMedium/raw_data/miroc-es2h/sfcWind_historical_Africa.nc","r")
       print(f)
 		end
     

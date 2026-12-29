@@ -7,3 +7,5 @@ __pycache__
 .DS_Store
 downscaling_lab/tune/
 downscaling_lab/tune/*
+raw_data/era5/*
+raw_data/miroc-es2h/*
