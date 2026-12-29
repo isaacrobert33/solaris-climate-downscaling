@@ -1,0 +1,68 @@
+TensorFlow GPU(s): /physical_device:GPU:0
+Temporal (3D) architecture: running on the CPU, which is faster than Metal's Conv3D. Pass --device gpu to override.
+TensorFlow 2.18.0; selected device: /CPU:0
+run folder: /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet_convlstm/bi_kt3_dec3
+unet_convlstm: 582,703 parameters, input (5, 8, 11, 13), outputs ['rain']
+resuming after epoch 6 (optimizer step 3840, learning rate 0.0001) up to epoch 20
+Epoch 7/20
+ - train_eval_loss: 0.0887 (epoch-end weights, 137 batches)
+
+Epoch 7: val_loss did not improve from 0.08222
+640/640 - 5539s - 9s/step - loss: 0.0841 - val_loss: 0.0828 - epoch_seconds: 5366.4000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0887 - train_eval_seconds: 172.9000
+Epoch 8/20
+ - train_eval_loss: 0.0858 (epoch-end weights, 137 batches)
+
+Epoch 8: val_loss improved from 0.08222 to 0.08112, saving model to /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet_convlstm/bi_kt3_dec3/best.keras
+
+Epoch 8: finished saving model to /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet_convlstm/bi_kt3_dec3/best.keras
+640/640 - 3380s - 5s/step - loss: 0.0830 - val_loss: 0.0811 - epoch_seconds: 3254.0000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0858 - train_eval_seconds: 125.7000
+Epoch 9/20
+ - train_eval_loss: 0.0876 (epoch-end weights, 137 batches)
+
+Epoch 9: val_loss did not improve from 0.08112
+640/640 - 3287s - 5s/step - loss: 0.0821 - val_loss: 0.0831 - epoch_seconds: 3136.2000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0876 - train_eval_seconds: 150.3000
+Epoch 10/20
+ - train_eval_loss: 0.0854 (epoch-end weights, 137 batches)
+
+Epoch 10: val_loss did not improve from 0.08112
+640/640 - 3349s - 5s/step - loss: 0.0813 - val_loss: 0.0813 - epoch_seconds: 3198.1000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0854 - train_eval_seconds: 150.4000
+Epoch 11/20
+ - train_eval_loss: 0.0854 (epoch-end weights, 137 batches)
+
+Epoch 11: val_loss did not improve from 0.08112
+640/640 - 3344s - 5s/step - loss: 0.0807 - val_loss: 0.0817 - epoch_seconds: 3193.0000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0854 - train_eval_seconds: 150.6000
+Epoch 12/20
+ - train_eval_loss: 0.0821 (epoch-end weights, 137 batches)
+
+Epoch 12: val_loss improved from 0.08112 to 0.07878, saving model to /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet_convlstm/bi_kt3_dec3/best.keras
+
+Epoch 12: finished saving model to /Users/macbook/code-intensive/srganMedium/downscaling_lab/runs/unet_convlstm/bi_kt3_dec3/best.keras
+640/640 - 3356s - 5s/step - loss: 0.0802 - val_loss: 0.0788 - epoch_seconds: 3205.3000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0821 - train_eval_seconds: 150.6000
+Epoch 13/20
+ - train_eval_loss: 0.0867 (epoch-end weights, 137 batches)
+
+Epoch 13: val_loss did not improve from 0.07878
+640/640 - 3025s - 5s/step - loss: 0.0794 - val_loss: 0.0836 - epoch_seconds: 2913.3000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0867 - train_eval_seconds: 111.5000
+Epoch 14/20
+ - train_eval_loss: 0.0870 (epoch-end weights, 137 batches)
+
+Epoch 14: val_loss did not improve from 0.07878
+640/640 - 2969s - 5s/step - loss: 0.0792 - val_loss: 0.0831 - epoch_seconds: 2858.9000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0870 - train_eval_seconds: 110.0000
+Epoch 15/20
+ - train_eval_loss: 0.0815 (epoch-end weights, 137 batches)
+
+Epoch 15: val_loss did not improve from 0.07878
+640/640 - 2937s - 5s/step - loss: 0.0786 - val_loss: 0.0789 - epoch_seconds: 2829.1000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0815 - train_eval_seconds: 107.7000
+Epoch 16/20
+ - train_eval_loss: 0.0827 (epoch-end weights, 137 batches)
+
+Epoch 16: val_loss did not improve from 0.07878
+640/640 - 2918s - 5s/step - loss: 0.0780 - val_loss: 0.0799 - epoch_seconds: 2808.7000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0827 - train_eval_seconds: 109.1000
+Epoch 17/20
+ - train_eval_loss: 0.0817 (epoch-end weights, 137 batches)
+
+Epoch 17: val_loss did not improve from 0.07878
+640/640 - 3030s - 5s/step - loss: 0.0777 - val_loss: 0.0795 - epoch_seconds: 2920.9000 - learning_rate: 1.0000e-04 - train_eval_loss: 0.0817 - train_eval_seconds: 109.4000
+
+done. best val_loss 0.07878 at epoch 12.
+next: python downscaling_lab/evaluate.py --run downscaling_lab/runs/unet_convlstm/bi_kt3_dec3

@@ -63,5 +63,24 @@
   "tensorflow": "2.18.0",
   "git_commit": "bb8ca34",
   "created": "2026-12-28T22:55:50",
-  "command": "python downscaling_lab/train.py --arch unet_convlstm --epochs 20 --patience 5 --hp dec_kt=3 --name bi_kt3_dec3"
+  "command": "python downscaling_lab/train.py --arch unet_convlstm --epochs 20 --patience 5 --hp dec_kt=3 --name bi_kt3_dec3",
+  "resumes": [
+    {
+      "from_epoch": 6,
+      "to_epoch": 20,
+      "command": "python downscaling_lab/train.py --resume downscaling_lab/runs/unet_convlstm/bi_kt3_dec3 --epochs 20 --verbose 2",
+      "created": "2026-12-29T06:59:20",
+      "git_commit": "38e71b5",
+      "device": "/CPU:0",
+      "tensorflow": "2.18.0",
+      "learning_rate": 9.999999747378752e-05,
+      "optimizer_iterations": 3840
+    }
+  ],
+  "train_eval_steps": 4384,
+  "epochs_completed": 17,
+  "best_val_loss": 0.07877693325281143,
+  "best_epoch": 12,
+  "final_learning_rate": 9.999999747378752e-05,
+  "train_minutes": 618.9
 }

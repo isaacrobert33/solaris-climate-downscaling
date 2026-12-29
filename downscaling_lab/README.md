@@ -193,6 +193,43 @@ $PY downscaling_lab/train.py --arch unet_convlstm --epochs 20 --hp direction=for
 ConvLSTM against 3D convolution at a similar size. `causal` shows the cost of dropping the future steps. With
 `direction=forward` only the steps before the centre are useful, so `time_window=9` gives t−24h … t of history.
 
+## Wind speed: MIROC-ES2H → ERA5 0.25° (`--task wind`)
+
+The same architectures and trainer can downscale daily-mean near-surface wind speed over Africa. Everything
+specific to wind is in `wind.py`; the rain task is unchanged and stays the default.
+
+```bash
+$PY downscaling_lab/wind.py                       # prepare the data once (~1.5 min, 3.8 GB in postprocessed_data/wind/)
+$PY downscaling_lab/train.py --task wind --arch unet2d_calendar --epochs 10 --batch-size 16 --lr 1e-3 --name my_run
+$PY downscaling_lab/evaluate_wind.py --run downscaling_lab/runs_wind/unet2d_calendar/my_run
+$PY downscaling_lab/downscale_wind.py --run downscaling_lab/runs_wind/unet2d_calendar/my_run --start 2010-01-01 --end 2014-12-31
+```
+
+**Training pairs.** MIROC-ES2H is a free-running climate simulation, so its days are not the real days of ERA5: without
+the seasonal cycle, same-date daily winds correlate at r = 0.005. Models therefore learn coarse ERA5 → fine ERA5 (the same real
+day) and are then applied to bias-corrected MIROC wind ("perfect prognosis").
+
+| step | what is done |
+|---|---|
+| splits | train 1979–2004, validation 2005–2009, test 2010–2014; all statistics come from the training years |
+| coarse grid | 50×48 nodes, 1.53° apart; ERA5 is area-averaged onto it, MIROC (1.41°) interpolated bilinearly |
+| bias correction | quantile mapping of MIROC wind to coarse ERA5 wind, per cell and calendar month (3-month windows) |
+| normalisation | wind per grid cell, (x − mean) / std; tas and hurs the same way, after a 31-day running mean |
+| target | the part of the 0.25° normalised wind that interpolation misses (residual), on a 300×288 canvas cropped to 293×281 |
+| inputs | sfcWind, tas, hurs, lat, lon (+ day of year for the calendar models) |
+| loss | area-weighted MSE equal to the error in m/s up to a constant; 1.0 = plain interpolation (`--wind-loss mae` is available) |
+| output | back to m/s, floored at 0 |
+
+Not used for wind: log10, MinMax scaling, rain classes, FSS loss, the cap at 1.0, and interpolated "truth".
+
+`tas` and `hurs` exist only for MIROC, so in training they can only describe the season and slow changes, not the weather
+of the day. Adding ERA5 tas and hurs would let the model learn their daily link with wind.
+
+Runs go to `runs_wind/<arch>/<run>/`, so `compare.py` never mixes them with rain. Every architecture works except
+`srresnet_multitask` (fixed ×12 upsampling and a rain-class head). In code the output is still named `rain`, because that is the
+name all architectures share. The temporal models are much slower on this grid (6.8× more pixels than the rain grid);
+use `--batch-size 2` to `4` for them.
+
 ## Comparing fairly
 
 - Compare `classification_from_rain`, not `classification_head`: only multi-task models have a head, but every model's rain can be turned into classes.

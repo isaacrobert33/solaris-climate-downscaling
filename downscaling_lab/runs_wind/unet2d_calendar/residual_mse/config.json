@@ -1,0 +1,61 @@
+{
+  "task": "wind",
+  "arch": "unet2d_calendar",
+  "description": "2D U-Net on one step at the 96x132 grid, conditioned on time of day + day of year (sin/cos channels); calendar=false is the control",
+  "temporal": false,
+  "sequence_output": false,
+  "calendar_inputs": true,
+  "hparams": {
+    "base_filters": 16,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "ks": 3,
+    "dropout": 0.0,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": true,
+    "time_mode": "concat"
+  },
+  "input_shape": [
+    50,
+    48,
+    5
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 543719,
+  "training": {
+    "epochs": 10,
+    "batch_size": 16,
+    "lr": 0.001,
+    "lr_patience": 1,
+    "lr_factor": 0.3,
+    "min_lr": 1e-06,
+    "patience": 3,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": 512,
+    "wind_loss": "mse"
+  },
+  "n_train": 9497,
+  "n_val": 1826,
+  "device": "/GPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "38e71b5",
+  "created": "2026-12-29T06:57:27",
+  "command": "python downscaling_lab/train.py --task wind --arch unet2d_calendar --epochs 10 --batch-size 16 --lr 1e-3 --lr-patience 1 --lr-factor 0.3 --patience 3 --train-eval 512 --name residual_mse --verbose 1",
+  "train_eval_steps": 512,
+  "epochs_completed": 10,
+  "best_val_loss": 0.41441184282302856,
+  "best_epoch": 10,
+  "final_learning_rate": 0.0010000000474974513,
+  "train_minutes": 105.6
+}
