@@ -1,0 +1,11 @@
+{
+  "arch": "unet2d_calendar",
+  "epochs": 10,
+  "batch_size": 16,
+  "lr": 0.001,
+  "wind_loss": "mse",
+  "seed": 42,
+  "hp": [],
+  "train_eval": 512,
+  "limit_train": null
+}

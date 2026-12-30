@@ -1,0 +1,143 @@
+{
+  "model": "pixel-wise Multiple Linear Regression",
+  "split": "test",
+  "n_time_steps": 4381,
+  "grid_shape": [
+    96,
+    132
+  ],
+  "prediction_file": "MLR_test_predictions.npy",
+  "target_file": "y_hr_test.npy",
+  "negative_predictions_before_clipping": 0,
+  "negative_predictions_clipped": true,
+  "regression_metrics": {
+    "n": 55516032,
+    "mean_observed": 1.9590688994839336,
+    "mean_predicted": 0.5926085515139128,
+    "bias": -1.3664603479700228,
+    "MAE": 1.558965187916769,
+    "RMSE": 3.6238891234581714,
+    "R2": 0.203231066420978,
+    "pearson_r": 0.679462670859958
+  },
+  "baseline_regression_metrics": null,
+  "correlation_metrics": {
+    "spatial_r_mean": 0.5188036440903457,
+    "spatial_r_median": 0.5846765310720912,
+    "temporal_r_mean": 0.7118418992522972,
+    "temporal_r_median": 0.7130855440778807,
+    "domain_mean_series_r": 0.8226977597495534
+  },
+  "by_time": {
+    "hour_utc": {
+      "00": {
+        "n_steps": 1095,
+        "model": {
+          "n": 13875840,
+          "mean_observed": 2.138166235339659,
+          "mean_predicted": 0.5150561880864567,
+          "bias": -1.6231100472532032,
+          "MAE": 1.8899789512826481,
+          "RMSE": 4.224912895224487,
+          "R2": 0.045163823464268504,
+          "pearson_r": 0.524161941439575
+        }
+      },
+      "06": {
+        "n_steps": 1095,
+        "model": {
+          "n": 13875840,
+          "mean_observed": 2.482282106496415,
+          "mean_predicted": 0.8529057258661792,
+          "bias": -1.6293763806302362,
+          "MAE": 1.735968871655351,
+          "RMSE": 3.648351034028789,
+          "R2": 0.3370852346127706,
+          "pearson_r": 0.8652797513259987
+        }
+      },
+      "12": {
+        "n_steps": 1095,
+        "model": {
+          "n": 13875840,
+          "mean_observed": 1.7172463264294824,
+          "mean_predicted": 0.6964265670368972,
+          "bias": -1.0208197593925807,
+          "MAE": 1.2564066148126096,
+          "RMSE": 3.04657543766676,
+          "R2": 0.28507264783237374,
+          "pearson_r": 0.6771376900568684
+        }
+      },
+      "18": {
+        "n_steps": 1096,
+        "model": {
+          "n": 13888512,
+          "mean_observed": 1.4990010829273253,
+          "mean_predicted": 0.30630718749901653,
+          "bias": -1.1926938954283057,
+          "MAE": 1.3536937763927637,
+          "RMSE": 3.4769622043393764,
+          "R2": 0.1110907327366385,
+          "pearson_r": 0.594772022484011
+        }
+      }
+    },
+    "season": {
+      "NE_monsoon_NDJFM": {
+        "n_steps": 1813,
+        "model": {
+          "n": 22974336,
+          "mean_observed": 2.405392115844017,
+          "mean_predicted": 0.6841020837476185,
+          "bias": -1.7212900320963958,
+          "MAE": 1.8878648001327953,
+          "RMSE": 4.403932907581036,
+          "R2": 0.21400341036724235,
+          "pearson_r": 0.7255698465291169
+        }
+      },
+      "inter_monsoon_AM": {
+        "n_steps": 732,
+        "model": {
+          "n": 9275904,
+          "mean_observed": 2.074061539276865,
+          "mean_predicted": 0.6530002551283967,
+          "bias": -1.4210612841484638,
+          "MAE": 1.661263009536656,
+          "RMSE": 3.5164476357044565,
+          "R2": 0.12896716511198159,
+          "pearson_r": 0.5837729662502793
+        }
+      },
+      "SW_monsoon_JJAS": {
+        "n_steps": 1464,
+        "model": {
+          "n": 18551808,
+          "mean_observed": 1.2971179906853734,
+          "mean_predicted": 0.4283659778896097,
+          "bias": -0.8687520127957662,
+          "MAE": 1.067239925986416,
+          "RMSE": 2.460842992971362,
+          "R2": 0.16726540640301268,
+          "pearson_r": 0.5871886210139059
+        }
+      },
+      "inter_monsoon_O": {
+        "n_steps": 372,
+        "model": {
+          "n": 4713984,
+          "mean_observed": 2.16266440188139,
+          "mean_predicted": 0.6742392687195089,
+          "bias": -1.4884251331618807,
+          "MAE": 1.6899027714991304,
+          "RMSE": 3.4603177654611335,
+          "R2": 0.1761985095707983,
+          "pearson_r": 0.670141829979701
+        }
+      }
+    }
+  },
+  "prediction_mean": 0.5926085515139128,
+  "observation_mean": 1.9590688994839336
+}

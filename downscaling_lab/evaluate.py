@@ -244,6 +244,8 @@ def main():
     args = ap.parse_args()
 
     config = json.load(open(os.path.join(args.run, "config.json")))
+    if config.get("task", "rain") != "rain":
+        raise ValueError(f"{args.run} is a {config['task']} run; use evaluate_{config['task']}.py")
     spec = architectures.get(config["arch"])
     # the run's own record: an architecture may have changed since (cnn_dense took one step, now a window)
     temporal = bool(config.get("temporal", spec.temporal))

@@ -1,0 +1,60 @@
+{
+  "task": "wind",
+  "arch": "unet2d_calendar",
+  "description": "2D U-Net on one step at the 96x132 grid, conditioned on time of day + day of year (sin/cos channels); calendar=false is the control",
+  "temporal": false,
+  "sequence_output": false,
+  "calendar_inputs": true,
+  "hparams": {
+    "base_filters": 16,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "ks": 3,
+    "dropout": 0.0,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": true,
+    "time_mode": "concat"
+  },
+  "input_shape": [
+    50,
+    48,
+    5
+  ],
+  "outputs": [
+    "rain"
+  ],
+  "n_params": 543719,
+  "training": {
+    "epochs": 10,
+    "batch_size": 16,
+    "lr": 0.001,
+    "lr_patience": 0,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "patience": 0,
+    "seed": 42,
+    "limit_train": null,
+    "limit_val": null,
+    "train_eval": 512,
+    "wind_loss": "mse",
+    "fold": "1"
+  },
+  "n_train": 10957,
+  "n_val": 0,
+  "device": "/GPU:0",
+  "tensorflow": "2.18.0",
+  "git_commit": "3a9972b",
+  "created": "2026-12-29T23:52:06",
+  "command": "python /Users/macbook/code-intensive/srganMedium/downscaling_lab/train.py --task wind --fold 1 --arch unet2d_calendar --name cv6/fold1 --epochs 10 --batch-size 16 --lr 0.001 --seed 42 --wind-loss mse --train-eval 512 --overwrite",
+  "train_eval_steps": 512,
+  "epochs_completed": 10,
+  "final_learning_rate": 0.0010000000474974513,
+  "train_minutes": 81.5
+}

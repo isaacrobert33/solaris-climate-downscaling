@@ -1,0 +1,98 @@
+{
+  "task": "wind",
+  "arch": "unet2d_calendar",
+  "run": "residual_mse",
+  "checkpoint": "best",
+  "device": "/GPU:0",
+  "hparams": {
+    "base_filters": 16,
+    "pool_factors": [
+      2,
+      2,
+      3
+    ],
+    "enc_convs": 2,
+    "dec_convs": 2,
+    "ks": 3,
+    "dropout": 0.0,
+    "upsample": "bilinear",
+    "pad": "reflect",
+    "residual": true,
+    "calendar": true,
+    "time_mode": "concat"
+  },
+  "n_params": 543719,
+  "n_test_days": 1826,
+  "test_period": [
+    "2010-01-01",
+    "2014-12-31"
+  ],
+  "paired_era5": {
+    "model": {
+      "RMSE_ms": 0.2058307417005216,
+      "MAE_ms": 0.1389098403325138,
+      "bias_ms": 0.005604157161562701,
+      "temporal_r_mean": 0.9761381775515511,
+      "std_ratio_mean": 0.9813255985254691
+    },
+    "model_without_tas_hurs": {
+      "RMSE_ms": 0.2059889659336525,
+      "MAE_ms": 0.13891213972374825,
+      "bias_ms": 0.005059074389590371,
+      "temporal_r_mean": 0.9760811011461642,
+      "std_ratio_mean": 0.981322679221638
+    },
+    "bilinear": {
+      "RMSE_ms": 0.5148784435983157,
+      "MAE_ms": 0.31623604596506005,
+      "bias_ms": 0.0005519872562753864,
+      "temporal_r_mean": 0.9557141478789364,
+      "std_ratio_mean": 0.9337024344425299
+    },
+    "bilinear_clim": {
+      "RMSE_ms": 0.32015858199123487,
+      "MAE_ms": 0.20817117362602472,
+      "bias_ms": 0.0025653530103417403,
+      "temporal_r_mean": 0.9574587342863985,
+      "std_ratio_mean": 0.9568334106760821
+    }
+  },
+  "miroc_climate_vs_era5": {
+    "downscaled": {
+      "mean": {
+        "bias_ms": -0.08008137234311483,
+        "abs_error_ms": 0.11957290776133807
+      },
+      "std": {
+        "bias_ms": -0.04905594398147141,
+        "abs_error_ms": 0.06933380486693165
+      },
+      "p95": {
+        "bias_ms": -0.16349703511055622,
+        "abs_error_ms": 0.22468184154391707
+      },
+      "p99": {
+        "bias_ms": -0.18660065208149965,
+        "abs_error_ms": 0.2929620527883961
+      }
+    },
+    "raw_bilinear": {
+      "mean": {
+        "bias_ms": -0.3195424536502897,
+        "abs_error_ms": 0.655814609176157
+      },
+      "std": {
+        "bias_ms": -0.10913306916162457,
+        "abs_error_ms": 0.2609355097565407
+      },
+      "p95": {
+        "bias_ms": -0.48059187909277395,
+        "abs_error_ms": 1.012994342474897
+      },
+      "p99": {
+        "bias_ms": -0.4720843673852699,
+        "abs_error_ms": 1.2053196561525055
+      }
+    }
+  }
+}

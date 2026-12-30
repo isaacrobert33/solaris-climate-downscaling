@@ -1,0 +1,11 @@
+{
+  "train_max_diff_correct_inputs": 1.4901161193847656e-07,
+  "test_max_diff_misscaled_pwat": 1.4901161193847656e-07,
+  "run": "downscaling_lab/runs/unet_convlstm/bi_kt3",
+  "n_params": 510127,
+  "class_edges_mm": [
+    0.10000000149011612,
+    2.200000047683716,
+    10.699999809265137
+  ]
+}

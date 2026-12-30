@@ -39,7 +39,8 @@ def load_history(run_dir):
         rows = list(csv.DictReader(f))
     if not rows:
         raise ValueError(f"{path} is empty")
-    cols = {k: [float(r[k]) if r[k] not in ("", None) else float("nan") for r in rows] for k in rows[0]}
+    cols = {k: [float(r[k]) if r[k] not in ("", None) else float("nan") for r in rows] for k in rows[0]
+            if any(r[k] != "NA" for r in rows)}      # Keras logs val_* as NA when there are no validation years
     tr = "rain_loss" if "rain_loss" in cols else "loss"
     va = "val_rain_loss" if "val_rain_loss" in cols else "val_loss"
     te = "train_eval_rain_loss" if "train_eval_rain_loss" in cols else "train_eval_loss"
@@ -90,7 +91,7 @@ def _style(ax):
     ax.tick_params(colors=MUTED, labelsize=9)
 
 
-def plot_run(run_dir, path, label=None):
+def plot_run(run_dir, path, label=None, ylabel="rain loss = MAE + 0.1·(1 − FSS), scaled"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -116,10 +117,12 @@ def plot_run(run_dir, path, label=None):
         ax.annotate(f"best epoch {b}\nval {s['best_val_rain_loss']:.4f}", (b, s["best_val_rain_loss"]),
                     xytext=(0, 18), textcoords="offset points", ha="center", va="bottom", fontsize=9, color=INK)
     ax.set_xlabel("epoch", color=INK)
-    ax.set_ylabel("rain loss = MAE + 0.1·(1 − FSS), scaled", color=INK)
+    ax.set_ylabel(ylabel, color=INK)
     ax.legend(frameon=False, fontsize=9)
     sub = f"{s['minutes_per_epoch']:.0f} min/epoch · " if "minutes_per_epoch" in s else ""
-    ax.set_title(f"{label}\n{sub}{'still improving at the end' if s['still_improving'] else 'validation loss levelled off'}",
+    trend = "no validation years" if not h["val"] else (
+        "still improving at the end" if s["still_improving"] else "validation loss levelled off")
+    ax.set_title(f"{label}\n{sub}{trend}",
                  fontsize=10, color=INK, loc="left")
     _style(ax)
     if multitask:
