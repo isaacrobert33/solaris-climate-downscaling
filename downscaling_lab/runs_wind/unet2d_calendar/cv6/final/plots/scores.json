@@ -1,0 +1,80 @@
+{
+  "africa": {
+    "n_cells": 40817,
+    "spatial_r": {
+      "coarse": 0.8016480525898747,
+      "downscaled": 0.9999265076115866
+    },
+    "mean_ms": {
+      "coarse": 2.7331271615501516,
+      "downscaled": 3.0918938342276965,
+      "era5": 3.0909740660421976
+    },
+    "mean_abs_bias_ms": {
+      "coarse": 0.7202118401056412,
+      "downscaled": 0.009561769078092232
+    },
+    "temporal_r": {
+      "monthly": {
+        "coarse": 0.5160429396376246,
+        "downscaled": 0.6593240869468335
+      },
+      "monthly_without_season": {
+        "coarse": 0.09919470976072615,
+        "downscaled": 0.11124927583716178
+      },
+      "seasonal_cycle": {
+        "coarse": 0.7257538463086176,
+        "downscaled": 0.9569678781173999
+      },
+      "yearly": {
+        "coarse": 0.15354060230324287,
+        "downscaled": 0.22265083018111512
+      }
+    },
+    "temporal_r_map_mean": {
+      "monthly_miroc": 0.6266021574569025,
+      "monthly_miroc_without_season": 0.026908652147556333,
+      "daily_era5_cross_validated": 0.9635560366211748
+    }
+  },
+  "west_africa": {
+    "n_cells": 8181,
+    "spatial_r": {
+      "coarse": 0.7710351623947099,
+      "downscaled": 0.9999500631626049
+    },
+    "mean_ms": {
+      "coarse": 3.0917433704570563,
+      "downscaled": 3.315889947321627,
+      "era5": 3.3162115188611767
+    },
+    "mean_abs_bias_ms": {
+      "coarse": 0.6520013879960496,
+      "downscaled": 0.007720568296349997
+    },
+    "temporal_r": {
+      "monthly": {
+        "coarse": 0.17548533609730618,
+        "downscaled": 0.6927844069606769
+      },
+      "monthly_without_season": {
+        "coarse": 0.09034258459436946,
+        "downscaled": 0.09743419468792014
+      },
+      "seasonal_cycle": {
+        "coarse": 0.21052492428776376,
+        "downscaled": 0.9594790947471222
+      },
+      "yearly": {
+        "coarse": -0.04536225464907983,
+        "downscaled": -0.015984035004879497
+      }
+    },
+    "temporal_r_map_mean": {
+      "monthly_miroc": 0.5751368659016084,
+      "monthly_miroc_without_season": 0.04119834562498044,
+      "daily_era5_cross_validated": 0.9725168628196734
+    }
+  }
+}

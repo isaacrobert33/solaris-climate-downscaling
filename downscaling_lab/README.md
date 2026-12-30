@@ -241,6 +241,12 @@ To stop, press Ctrl+C. The same command continues after the last finished epoch.
 `runs_wind/<arch>/<name>/` (`fold1/` … `fold6/`, `final/`, `cv_summary.json`, `cv_scores.csv`, `cv_plots.png`). The prepared data of a fold
 (about 4 GB, `postprocessed_data/wind_cv/`) is deleted once the fold is scored; `wind.py --fold K` rebuilds it.
 
+### Maps and time series for Africa and West Africa
+
+`$PY downscaling_lab/plot_wind_regions.py` compares coarse MIROC, downscaled MIROC and ERA5 over land (after
+`downscale_wind.py` has written 1979–2014) and saves maps, time series, correlation maps and `scores.json` to
+`cv6/final/plots/`. West Africa comes from the shapefile in `raw_data/`.
+
 Runs go to `runs_wind/<arch>/<run>/`, so `compare.py` never mixes them with rain. Every architecture works except
 `srresnet_multitask` (fixed ×12 upsampling and a rain-class head). In code the output is still named `rain`, because that is the
 name all architectures share. The temporal models are much slower on this grid (6.8× more pixels than the rain grid);
