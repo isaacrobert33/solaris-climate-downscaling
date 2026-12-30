@@ -29,9 +29,12 @@ Grids
 
 Prepare the data once (from the repo root):
     python downscaling_lab/wind.py
+    python downscaling_lab/wind.py --fold 3        # data of one cross-validation fold; cross_validate_wind.py does this
 """
+import argparse
 import json
 import os
+import sys
 import time
 
 import numpy as np
@@ -41,11 +44,16 @@ import dataio
 RAW = os.path.join(dataio.ROOT, "raw_data")
 ERA5 = os.path.join(RAW, "era5", "era5_sfcWind_daily_af.nc")
 MIROC = os.path.join(RAW, "miroc-es2h", "{}_historical_Africa.nc")
-POST = os.path.join(dataio.POST, "wind")
+POST = os.path.join(dataio.POST, "wind")                         # use_fold() points this and SPLITS at a fold
 
 # whole calendar years; training starts in 1979, when satellite data make ERA5 more reliable
 SPLITS = {"train": ("1979-01-01", "2004-12-31"), "val": ("2005-01-01", "2009-12-31"),
           "test": ("2010-01-01", "2014-12-31")}
+# cross-validation: six blocks of six whole years. Fold k is tested on block k and trained on the other 30 years,
+# "all" trains on the 36 years. Neither has validation years: the number of epochs is fixed beforehand.
+CV_YEARS, CV_BLOCK = (1979, 2014), 6
+FOLDS = [str(k) for k in range(1, 7)]
+FOLD = None                                                      # None = the single split above
 ERA5_HW, HR_HW, LR_HW = (293, 281), (300, 288), (50, 48)
 PAD = (3, 3)                                                     # canvas pixels before the first ERA5 row / column
 CROP = (slice(PAD[0], PAD[0] + ERA5_HW[0]), slice(PAD[1], PAD[1] + ERA5_HW[1]))
@@ -56,6 +64,41 @@ QUANTILES = np.concatenate([[0.002, 0.005], np.linspace(0.01, 0.99, 99), [0.995,
 # architecture settings whose rain defaults do not fit this grid
 HP = {"unet3d_coarse": {"work_factor": 6}}
 UNSUPPORTED = {"srresnet_multitask": "Network.py is hard-wired to x12 upsampling and a rain-class head"}
+
+
+# ----------------------------------------------------------------------------------------------- folds
+
+def fold_splits(fold):
+    """{"train": [(first day, last day), ...], "test": [...]} of a fold ("1".."6"), or of "all" (no test)."""
+    days = lambda a, b: (f"{a}-01-01", f"{b}-12-31")  # noqa: E731
+    y0, y1 = CV_YEARS
+    if fold == "all":
+        return {"train": [days(y0, y1)]}
+    a = y0 + (FOLDS.index(fold)) * CV_BLOCK
+    b = a + CV_BLOCK - 1
+    return {"train": [days(p, q) for p, q in ((y0, a - 1), (b + 1, y1)) if p <= q], "test": [days(a, b)]}
+
+
+def fold_dir(fold):
+    return os.path.join(dataio.POST, "wind_cv", "all" if fold == "all" else f"fold{fold}")
+
+
+def use_fold(fold):
+    """Make every function here read and write the data of this fold; None = the single split."""
+    global FOLD, POST, SPLITS
+    if fold == FOLD:
+        return
+    if fold is None:
+        raise ValueError("the single split cannot be selected after a fold in the same process")
+    if fold not in (*FOLDS, "all"):
+        raise ValueError(f"unknown fold {fold!r}; choose from {FOLDS} or 'all'")
+    FOLD, POST, SPLITS = fold, fold_dir(fold), fold_splits(fold)
+
+
+def progress(it, desc):
+    """Progress bar on a terminal, silent when the output goes to a file."""
+    from tqdm import tqdm
+    return tqdm(it, desc=desc, disable=not sys.stderr.isatty(), dynamic_ncols=True)
 
 
 # ----------------------------------------------------------------------------------------------- grids
@@ -156,8 +199,8 @@ def _checked(x, lo, hi, what):
 
 
 def _mask(times, split):
-    a, b = (np.datetime64(d) for d in SPLITS[split])
-    return (times >= a) & (times <= b)
+    ranges = SPLITS[split] if isinstance(SPLITS[split], list) else [SPLITS[split]]
+    return np.any([(times >= np.datetime64(a)) & (times <= np.datetime64(b)) for a, b in ranges], axis=0)
 
 
 def running_mean(x, n):
@@ -169,14 +212,18 @@ def running_mean(x, n):
 
 
 def prepare():
-    """Raw NetCDF -> postprocessed_data/wind/: normalised inputs and targets. All statistics (bias correction,
-    means, standard deviations) come from the training years only."""
+    """Raw NetCDF -> postprocessed_data/wind/ (or wind_cv/<fold>/): normalised inputs and targets. All statistics
+    (bias correction, means, standard deviations) come from the training years only."""
     os.makedirs(POST, exist_ok=True)
+    meta = os.path.join(POST, "meta.json")                       # written last: its presence means "complete"
+    if os.path.exists(meta):
+        os.remove(meta)
     t0 = time.time()
     say = lambda s: print(f"[{time.time() - t0:5.0f} s] {s}", flush=True)  # noqa: E731
 
     era = _open(ERA5, "sfcWind", ("m/s", "m s-1"))
-    era = era.sel(time=slice(SPLITS["train"][0], SPLITS["test"][1]))
+    used = np.any([_mask(era.time.values.astype("datetime64[D]"), s) for s in SPLITS], axis=0)
+    era = era.isel(time=slice(int(np.argmax(used)), len(used) - int(np.argmax(used[::-1]))))
     lat, lon = era.lat.values, era.lon.values
     if era.shape[1:] != ERA5_HW or lat[0] < lat[-1]:
         raise ValueError("unexpected ERA5 grid")
@@ -187,7 +234,7 @@ def prepare():
     lr = np.empty((len(t_era), *LR_HW), np.float32)
     tr = _mask(t_era, "train")
     s1, s2 = np.zeros(ERA5_HW), np.zeros(ERA5_HW)
-    for c in _chunks(len(t_era)):
+    for c in progress(_chunks(len(t_era)), "ERA5: coarse grid and statistics"):
         y = _checked(era[c].values, 0, 80, "ERA5 sfcWind")
         lr[c] = regrid(y, A, B)
         yt = y[tr[c]].astype(np.float64)
@@ -209,10 +256,10 @@ def prepare():
     pad = [(PAD[k], HR_HW[k] - ERA5_HW[k] - PAD[k]) for k in (0, 1)]
     files = {s: np.lib.format.open_memmap(os.path.join(POST, f"y_{s}.npy"), "w+", np.float16,
                                          (int(_mask(t_era, s).sum()), *HR_HW, 1)) for s in SPLITS}
-    first = {s: int(np.flatnonzero(_mask(t_era, s))[0]) for s in SPLITS}
     for s, f in files.items():
-        for c in _chunks(len(f)):
-            y = residual(np.arange(first[s] + c.start, first[s] + c.stop)) / resid_scale
+        days = np.flatnonzero(_mask(t_era, s))                   # training years may have a gap
+        for c in progress(_chunks(len(f)), f"targets: {s} years"):
+            y = residual(days[c]) / resid_scale
             f[c] = np.pad(y, [(0, 0), *pad], mode="edge")[..., None]
         f.flush()
         np.save(os.path.join(POST, f"time_{s}.npy"), t_era[_mask(t_era, s)])
@@ -237,7 +284,9 @@ def prepare():
     gtr = _mask(t_gcm, "train")
     raw_wind = gcm["sfcWind"]
     q_gcm, q_era = fit_quantiles(raw_wind[gtr], t_gcm[gtr]), fit_quantiles(lr[tr], t_era[tr])
-    wind = quantile_map(raw_wind, t_gcm, q_gcm, q_era)
+    # running means and quantiles above used the whole series; a fold only needs MIROC for its own years
+    keep = _mask(t_gcm, "test") if "test" in SPLITS and FOLD else np.ones(len(t_gcm), bool)
+    wind = quantile_map(raw_wind[keep], t_gcm[keep], q_gcm, q_era)
     say("MIROC wind bias-corrected (quantile mapping per cell and month, fitted on the training years)")
 
     static = np.stack(np.meshgrid(node_lat / 40, (node_lon - 17) / 40, indexing="ij"), -1).astype(np.float32)
@@ -256,13 +305,13 @@ def prepare():
         np.save(os.path.join(POST, f"X_{s}.npy"), stack(lr[_mask(t_era, s)], [x[m] for x in support]))
     # 165 years: only the channels that vary in time, as float16; load_miroc adds lat and lon back
     np.save(os.path.join(POST, "X_miroc.npy"),
-            np.stack([(wind - lr_mu) / lr_sd, *support], -1).astype(np.float16))
-    np.save(os.path.join(POST, "miroc_raw_wind.npy"), raw_wind.astype(np.float16))
-    np.save(os.path.join(POST, "time_miroc.npy"), t_gcm)
+            np.stack([(wind - lr_mu) / lr_sd, *[x[keep] for x in support]], -1).astype(np.float16))
+    np.save(os.path.join(POST, "miroc_raw_wind.npy"), raw_wind[keep].astype(np.float16))
+    np.save(os.path.join(POST, "time_miroc.npy"), t_gcm[keep])
     np.savez(os.path.join(POST, "stats.npz"), mu=mu, sd=sd, lat=lat, lon=lon, lr_mu=lr_mu, lr_sd=lr_sd, static=static,
              resid_scale=resid_scale)
-    json.dump({"splits": SPLITS, "channels": CHANNELS, "support_days": SUPPORT_DAYS}, open(
-        os.path.join(POST, "meta.json"), "w"), indent=2)
+    with open(meta, "w") as f:
+        json.dump({"splits": SPLITS, "channels": CHANNELS, "support_days": SUPPORT_DAYS}, f, indent=2)
     say(f"done -> {POST}")
 
 
@@ -271,7 +320,8 @@ def prepare():
 def _load(name, **kw):
     path = os.path.join(POST, name)
     if not os.path.exists(path):
-        raise FileNotFoundError(f"{path} is missing; run: python downscaling_lab/wind.py")
+        raise FileNotFoundError(f"{path} is missing; run: python downscaling_lab/wind.py"
+                                + (f" --fold {FOLD}" if FOLD else ""))
     return np.load(path, **kw)
 
 
@@ -332,13 +382,21 @@ def wind_loss(kind="mse"):
 
 # ------------------------------------------------------------------------------------------ prediction
 
+def default_checkpoint(run):
+    """Runs without validation years (cross-validation) have no best epoch: their final weights are used."""
+    fold = json.load(open(os.path.join(run, "config.json"))).get("training", {}).get("fold")
+    return "last" if fold else "best"
+
+
 def load_run(run, checkpoint="best", device="auto"):
-    """-> (predictor, config, device). predictor(X, times, idx) gives m/s maps (len(idx), 293, 281)."""
+    """-> (predictor, config, device). predictor(X, times, idx) gives m/s maps (len(idx), 293, 281).
+    Also selects the data of the run's fold, so call it before stats(), load_split() or load_miroc()."""
     import architectures  # noqa: F401  (registers the custom layers)
     from device import select_device
     config = json.load(open(os.path.join(run, "config.json")))
     if config.get("task", "rain") != "wind":
         raise ValueError(f"{run} is a rain run; use evaluate.py for it")
+    use_fold(config["training"].get("fold"))
     dev = select_device(device, config["temporal"])
     import keras
     import tensorflow as tf
@@ -358,4 +416,7 @@ def load_run(run, checkpoint="best", device="auto"):
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--fold", choices=[*FOLDS, "all"], help="prepare a cross-validation fold instead of the single split")
+    use_fold(ap.parse_args().fold)
     prepare()

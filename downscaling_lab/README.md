@@ -225,6 +225,22 @@ Not used for wind: log10, MinMax scaling, rain classes, FSS loss, the cap at 1.0
 `tas` and `hurs` exist only for MIROC, so in training they can only describe the season and slow changes, not the weather
 of the day. Adding ERA5 tas and hurs would let the model learn their daily link with wind.
 
+### Six-fold cross-validation
+
+```bash
+caffeinate -i $PY downscaling_lab/cross_validate_wind.py              # everything, with progress bars
+$PY downscaling_lab/cross_validate_wind.py --status                   # what is done so far
+```
+
+The years 1979–2014 are cut into six blocks of six years. Each fold trains a new model on the other 30 years, with its own
+bias correction, means and standard deviations from those 30 years, and is tested on its block. There are no
+validation years: every fold runs the same fixed number of epochs at a constant learning rate and its final weights are
+scored. A last model is then trained on all 36 years; the cross-validation score is the estimate of its skill.
+
+To stop, press Ctrl+C. The same command continues after the last finished epoch. Results go to
+`runs_wind/<arch>/<name>/` (`fold1/` … `fold6/`, `final/`, `cv_summary.json`, `cv_scores.csv`, `cv_plots.png`). The prepared data of a fold
+(about 4 GB, `postprocessed_data/wind_cv/`) is deleted once the fold is scored; `wind.py --fold K` rebuilds it.
+
 Runs go to `runs_wind/<arch>/<run>/`, so `compare.py` never mixes them with rain. Every architecture works except
 `srresnet_multitask` (fixed ×12 upsampling and a rain-class head). In code the output is still named `rain`, because that is the
 name all architectures share. The temporal models are much slower on this grid (6.8× more pixels than the rain grid);

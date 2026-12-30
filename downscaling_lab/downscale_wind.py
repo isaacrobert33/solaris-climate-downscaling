@@ -24,13 +24,13 @@ def main():
     ap.add_argument("--start", default="2010-01-01")
     ap.add_argument("--end", default="2014-12-31")
     ap.add_argument("--out", help="default: <run>/miroc_sfcWind_0p25_<start>_<end>.nc")
-    ap.add_argument("--checkpoint", default="best", choices=["best", "last"])
+    ap.add_argument("--checkpoint", choices=["best", "last"], help="default: best; last for cross-validation runs")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--device", choices=DEVICE_CHOICES, default="auto", help=DEVICE_HELP)
     args = ap.parse_args()
 
     out = args.out or os.path.join(args.run, f"miroc_sfcWind_0p25_{args.start}_{args.end}.nc")
-    predict, config, _ = wind.load_run(args.run, args.checkpoint, args.device)
+    predict, config, _ = wind.load_run(args.run, args.checkpoint or wind.default_checkpoint(args.run), args.device)
     X, _, times = wind.load_miroc(args.start, args.end)
     st, n = wind.stats(), len(times)
     tmp = out + ".part"                                          # renamed when complete
@@ -50,14 +50,12 @@ def main():
                               chunks=(1, *wind.ERA5_HW), compression="gzip", compression_opts=4, shuffle=True)
         v.attrs.update(units="m s-1", standard_name="wind_speed", long_name="Daily-Mean Near-Surface Wind Speed",
                        cell_methods="time: mean", scale_factor=SCALE, add_offset=65.0)
-        for s in range(0, n, args.batch_size):
+        for s in wind.progress(range(0, n, args.batch_size), "downscaling"):
             idx = np.arange(s, min(s + args.batch_size, n))
             y = predict(X, times, idx)
             if not np.isfinite(y).all() or y.max() > 130:
                 raise ValueError(f"implausible prediction near {times[s]}")
             v[idx[0]:idx[-1] + 1] = np.rint((y - 65.0) / SCALE).astype(np.int16)
-            if s // args.batch_size % 25 == 0:
-                print(f"{idx[-1] + 1}/{n} days", flush=True)
     os.replace(tmp, out)
     print(f"saved {n} days to {out} ({os.path.getsize(out) / 1e9:.2f} GB)")
 
